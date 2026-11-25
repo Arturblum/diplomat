@@ -44,6 +44,13 @@ func quote(s string) string {
 	return strings.Join(lines, "\n")
 }
 
+// inline renders untrusted text as inert single-line text (no markup, no HTML).
+func inline(s string) string {
+	s = message.Clean(s)
+	s = strings.NewReplacer("<", "&lt;", ">", "&gt;", "`", "'", "\n", " ", "*", "\\*", "_", "\\_", "[", "(", "]", ")").Replace(s)
+	return strings.TrimSpace(s)
+}
+
 // NextNumber finds the next free ADR number in dir (docs/decisions).
 func NextNumber(dir string) int {
 	max := 0
@@ -128,9 +135,9 @@ func Render(in Input) (string, string, error) {
 		if o.ID == t.Option {
 			mark = "- **(chosen)**"
 		}
-		fmt.Fprintf(&b, "%s `%s`: %s\n", mark, o.ID, strings.ReplaceAll(quote(o.Label), "\n", " "))
+		fmt.Fprintf(&b, "%s `%s`: %s\n", mark, o.ID, inline(o.Label))
 		if o.Detail != "" {
-			b.WriteString("\n" + quote(o.Detail) + "\n\n")
+			b.WriteString("  " + strings.ReplaceAll(quote(o.Detail), "\n", "\n  ") + "\n")
 		}
 	}
 	b.WriteString("\n## Decision\n\n")

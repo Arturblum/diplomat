@@ -318,8 +318,14 @@ func (a *App) Brief(update bool) (string, brief.Brief, error) {
 	_ = a.Repo.Load("brief_cursor", &cur)
 	_, sha := a.upstream(cur)
 	var treaties []string
-	if cur.SHA != "" && sha != "" && cur.SHA != sha {
-		if out, err := a.Git.Out("diff", "--name-status", "--no-renames", cur.SHA+".."+a.Git.DefaultRef(), "--", "docs/decisions"); err == nil {
+	baseline := cur.SHA
+	if baseline == "" { // first brief: everything decided on the default branch since I branched off
+		if mb, err := a.Git.Out("merge-base", "HEAD", a.Git.DefaultRef()); err == nil {
+			baseline = strings.TrimSpace(mb)
+		}
+	}
+	if baseline != "" && sha != "" && baseline != sha {
+		if out, err := a.Git.Out("diff", "--name-status", "--no-renames", baseline+".."+a.Git.DefaultRef(), "--", "docs/decisions"); err == nil {
 			for _, l := range strings.Split(out, "\n") {
 				if f := strings.Fields(l); len(f) == 2 && f[0] == "A" && strings.HasSuffix(f[1], ".md") {
 					treaties = append(treaties, f[1])

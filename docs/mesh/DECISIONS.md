@@ -97,3 +97,21 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Decision:** (c). Envoys may discuss, concede and **initial** within a human-set **mandate**. Only humans **ratify** (D-008). Initialed accords are non-binding and never change code. Thread states `open → discussing → initialed → ratified` (+ escalated/reopened/rejected). A shared fixed charter ranks arguments: client spec > ADRs > conventions > cost of change > sequencing. Default mandate: `autonomy: initial`; `security/*`, `auth/*` and `persistence/*` always escalate; `max_rounds: 6`.
 - **Why:** (a) leaves conflicts waiting for the slowest calendar. (b) puts a whole hostile conversation into an agent with a shell. (c) is the brief's "quarantined path with no shell, file-write or network tools", and still daemonless (D-005). The initial/ratify split keeps non-negotiable #2 while the agents do the talking.
 - **Testing:** the demo and the red-team suite use a deterministic scripted envoy (no LLM cost, reproducible). A live Claude envoy run is optional. Adapter verified: Claude Code (`-p`, `--tools`, `--strict-mcp-config`, `--allowedTools`, `--max-budget-usd`). Codex is not yet verified, so its adapter refuses to run until it is.
+
+## D-019 The envoy model has no tools; it returns a JSON action (refines D-018)
+- **Context:** D-018 proposed an envoy MCP profile (`position_post`, `accord_initial`, `escalate`).
+- **Decision:** The Claude brain runs headless with `--tools ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--no-session-persistence` and a JSON schema, in an empty temp directory, and returns one action object. `ParseAction` rejects unknown kinds and unknown fields. The engine applies the action through the mandate gate, verifies cited ADR ids and spec paths, and sends via the normal outbound pipeline. A unit test pins the isolation flags.
+- **Why:** If the model has no tools, even a fully steered model can only produce text that Diplomat parses; there is no tool surface to review. The gate lives in Go, not in a prompt.
+- **Not verified:** a live run of the Claude brain (costs money; not run). Flags were checked against `claude --help` (v2.1.283).
+
+## D-020 Threads are ordered by local receive time
+- **Decision:** Inbox records store `Seen` (our clock) and threads sort by it; peer timestamps are informational only.
+- **Why:** Accords are invalidated by later positions, so ordering matters for correctness; a peer's clock must not be able to reorder a thread. Own messages use our own clock too, so one machine's ordering is consistent.
+
+## D-021 Fingerprints are 80-bit hex groups
+- **Decision:** `XXXX-XXXX-XXXX-XXXX-XXXX` from SHA-256 of both public keys. The brief's word-list idea was dropped (no list to maintain).
+- **Why:** 80 bits is far beyond what an interactive impersonation attempt can brute-force while two humans compare it aloud.
+
+## D-022 Beacon and design items: agent-recorded items stay private until confirmed
+- **Decision:** `design_record` over MCP stores an item as unconfirmed; only the human CLI (`design record`/`design confirm`) makes it shareable, and an agent edit of a confirmed item un-confirms it. Items with status `exploring` are never shared unless the policy says so.
+- **Why:** The agent summarises its developer's thinking; the developer must approve what leaves the machine.
