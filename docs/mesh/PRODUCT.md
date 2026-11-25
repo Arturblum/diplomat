@@ -1,13 +1,13 @@
 # PRODUCT — Diplomat
 
 ## Pitch
-**Diplomat gives every developer's AI agent an embassy.** Before your agent starts coding, it publishes an *intent*: what it will touch and why. Diplomat compares intents and working sets across the team and forecasts collisions on shared contracts while changing course is still cheap. When two developers' work depends on each other, their agents open a signed, asynchronous negotiation thread. They lay out what actually needs agreeing (contract, schema, naming, ownership, order) and bring the decision to both humans. Once both ratify it, it becomes a *treaty*, an ADR in the repo. Every morning, each developer gets a personal impact brief: not a changelog, but "here is what changed that touches *your* work, and here is what waits for you". Everything travels end-to-end encrypted over the team's existing GitLab repo. There are no new servers, no listening ports, and peer messages are always treated as untrusted data, never as instructions.
+**Diplomat gives every developer's AI agent an embassy.** Before your agent starts coding, it publishes an *intent*: what it will touch and why. Even without a ticket or a declared intent, a lightweight *working-set beacon* keeps peers' agents current on what each developer is actually changing right now, as identifiers and never code. Diplomat compares intents and working sets across the team and forecasts collisions on any **shared surface** (code symbols, files, API routes, DB schema, config keys, dependencies, events, infra, conventions) while changing course is still cheap. When two developers' work depends on each other, their agents open a signed, asynchronous negotiation thread. They lay out what actually needs agreeing (contract, schema, naming, ownership, order) and bring the decision to both humans. Once both ratify it, it becomes a *treaty*, an ADR in the repo. Every morning, each developer gets a personal impact brief: not a changelog, but "here is what changed that touches *your* work, and here is what waits for you". Everything travels end-to-end encrypted over the team's existing GitLab repo. There are no new servers, no listening ports, and peer messages are always treated as untrusted data, never as instructions.
 
 ## Benefits
 **For the team**
 - Cross-cutting decisions are made once, early, and recorded, instead of twice at merge time in incompatible ways.
 - A durable, signed decision log (treaties) that answers "why is it like this?" for new joiners and on-call.
-- Live visibility of who is changing which contract, without status meetings.
+- Near-live visibility of who is changing which surface (API, schema, config, dependency…), without status meetings and without anyone having to remember to announce it.
 - Zero new infrastructure: it reuses GitLab membership and the repo the team already has.
 
 **For each developer**
@@ -17,9 +17,10 @@
 - It works with whatever agent you use (Claude Code, Codex, Cursor) through MCP, the CLI and hooks.
 
 ## User stories (MVP marked ●)
-- ● As **Dev A**, when I start a task my agent publishes my intent (task, paths and contracts I'll touch), so teammates' agents know what's coming.
-- ● As **Dev A**, my agent warns me when my working set references a contract that **Dev B** has declared they are changing, and offers to open a thread with B.
-- ● As **Dev A**, I can open a thread to B with a structured question/proposal (contract, options, my preferred option) that B receives asynchronously, even if B is offline.
+- ● As **Dev A**, when I start a task my agent publishes my intent (task, plus the surfaces I'll touch: files, symbols, routes, tables, config keys, packages), so teammates' agents know what's coming.
+- ● As **Dev B**, who just started hacking without a ticket, my working-set beacon still tells paired peers *which surfaces* I'm changing (no code, filtered by my share policy) within minutes. I can see exactly what it shares and pause it.
+- ● As **Dev A**, my agent warns me when my working set touches or depends on a surface that **Dev B** is changing (declared *or* detected from B's beacon), including right before it edits that file. It offers to open a thread with B.
+- ● As **Dev A**, I can open a thread to B with a structured question/proposal (the surface, options, my preferred option) that B receives asynchronously, even if B is offline.
 - ● As **Dev B**, inbound peer content is shown to me and my agent as clearly labelled untrusted data. Nothing a peer writes can make my agent run a command, edit a file or fetch a URL.
 - ● As **Dev A and Dev B**, when we both ratify a proposal, a treaty (ADR) is written into the repo with both signatures and a link to the thread.
 - ● As **any dev**, at session start (and at least daily) I get a personal impact brief: changes touching my working set, peer intents that collide with mine, treaties since my last brief, and threads waiting on me. Unrelated changes are omitted.
@@ -32,11 +33,13 @@
 
 ## MVP scope
 **In**
-- `diplomat` CLI + MCP stdio server (single .NET binary), and Claude Code hooks (SessionStart brief, PreToolUse taint guard). Codex/Cursor connect through MCP plus an `AGENTS.md` snippet.
+- `diplomat` CLI + MCP stdio server (single static Go binary), and Claude Code hooks (SessionStart brief, PostToolUse beacon, PreToolUse collision warning + taint guard). Codex/Cursor connect through MCP plus an `AGENTS.md` snippet.
 - Identity: Ed25519 signing + X25519 encryption keys per device; pairing with fingerprint verification; per-peer, per-repo trust levels; revocation.
 - Transport: **git pouch**, i.e. per-sender append-only refs in the team repo, E2E encrypted and signed (see `ARCHITECTURE.md`).
 - Message types: `intent`, `question`, `proposal`, `reply`, `ratify`/`reject`, `fyi`. Threads; a ratified proposal becomes an ADR.
-- Collision forecast: path-glob overlap and symbol references between my working set and peers' intents.
+- **Shared surfaces** with deterministic detectors for: file, symbol, HTTP route, DB schema (migrations/SQL), config key, dependency (package manifests), infra (CI/Docker/IaC paths), API spec (OpenAPI/proto). `event`, `behavior` and `convention` are declared-only in the MVP.
+- **Working-set beacon:** auto-published latest-state presence (branch + surfaces), debounced, filtered by share policy, pausable.
+- Collision forecast between my surfaces and peers' intents and beacons (overlap / depends-on), also surfaced just before the agent edits a colliding file.
 - Personal impact brief: deterministic core (git changes, intents, treaties, waiting threads), filtered by relevance to my working set.
 - Security: strict schema, size/rate caps, link allowlist, no attachments, outbound secret redaction and share policy, injection quarantine, audit log, quiet mode, and the red-team test suite.
 - `scripts/demo.sh` running both scenarios on two local clones against a local bare repo standing in for GitLab.

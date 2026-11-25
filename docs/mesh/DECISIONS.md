@@ -13,7 +13,7 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Decision:** All work on `mesh/mvp`; no pushes (pushing is outside-repo and the user didn't ask).
 - **Why:** Keeps `main` clean until the human reviews; nothing irreversible.
 
-## D-003 Stack: .NET 10, single binary
+## D-003 Stack: .NET 10, single binary (*superseded by D-011*)
 - **Context:** Needs to be a cross-platform CLI + MCP stdio server + hook handler. The owner's strongest stack is .NET.
 - **Options:** .NET 10; Go (static binary, good crypto); TypeScript/Node (reference MCP SDK, `npx` distribution).
 - **Decision:** .NET 10 + official `ModelContextProtocol` SDK (2.4.0) + `NSec.Cryptography` (libsodium) for Ed25519/X25519/XChaCha20-Poly1305. Ship as a `dotnet tool` now; self-contained single-file per OS later.
@@ -31,7 +31,7 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Decision:** Diplomat is daemonless. It syncs on session start, on MCP calls (throttled) and on `diplomat sync`. Scheduled sync and briefs come later via the OS scheduler, not a resident process.
 - **Why:** No listening socket and no long-lived process means a much smaller attack surface and nothing to keep running on Windows/macOS/Linux. Git is already the store-and-forward, so a daemon would add nothing for async delivery.
 
-## D-006 Crypto: encrypt-then-sign envelopes, age-style multi-recipient wrapping
+## D-006 Crypto: encrypt-then-sign envelopes, age-style multi-recipient wrapping (*superseded by D-012*)
 - **Decision:** Content key → XChaCha20-Poly1305 (AAD = canonical header). Per recipient: X25519(ephemeral, recipient) → HKDF-SHA256 → wrap. Ed25519 signature by the sender over header + ciphertext. Per-sender `seq` + `prev` hash chain.
 - **Why:** age and sealed boxes alone don't authenticate the sender (RESEARCH §C); git commit signatures don't stop ref rewrites. A message-level signature makes the carrier irrelevant to integrity.
 
@@ -51,3 +51,31 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 ## D-010 Local store: JSON/JSONL files, not SQLite (MVP)
 - **Decision:** `~/.diplomat` uses JSON files and append-only JSONL (inbox, threads, audit).
 - **Why:** Volumes are tiny (dozens of messages/day). Files are human-auditable, there is no native dependency, and it is trivially cross-platform. Revisit if search or volume demands it.
+
+## D-011 Stack: Go, single static binary (supersedes D-003)
+- **Context:** The owner asked whether a better-suited stack exists (2026-11-25) and chose to switch.
+- **Options:** Go; .NET 10 + Native AOT; Rust; TypeScript.
+- **Decision:** Go 1.27, using `filippo.io/age` v1.3.2, `crypto/ed25519`, the official `github.com/modelcontextprotocol/go-sdk` v1.8.0, and `git` via `os/exec` with fixed argument arrays.
+- **Why:** One static binary cross-compiled from one machine to macOS/Windows/Linux with no runtime. Fastest process startup, which matters because hooks run on every agent tool call (measured: Go ~80 ms vs .NET JIT ~166 ms per invocation on this Intel Mac). age gives an audited encryption format instead of our own composition. The closest tools in this space are Go (Repowire, Beads, Gas Town, git-bug). Cost: the owner's strongest stack is .NET, so code must stay simple and well commented.
+
+## D-012 Crypto: age for encryption + Ed25519 envelope signature (supersedes D-006)
+- **Decision:** The inner message is encrypted with age to all recipients' X25519 keys. An Ed25519 signature covers the canonical header plus the age ciphertext. The inner message repeats `from`/`repo`/`to` (anti-forwarding). Per-sender `seq` + `prev` chain.
+- **Why:** Audited, well-specified encryption; only the signature layer is ours, and it is a single standard primitive.
+
+## D-013 "Shared surfaces" instead of "contracts"
+- **Context:** The owner pointed out that collisions aren't only about code contracts.
+- **Decision:** Generalise to typed surfaces: file, symbol, route, schema, config, dependency, infra, api-spec (detected), plus event, behavior, convention (declared). Collision levels: overlap / depends / adjacent. See ARCHITECTURE §6.
+- **Why:** Real conflicts happen in migrations, config keys, package bumps and CI just as often as in interfaces. One model covers them all, with detectors that are cheap and deterministic.
+
+## D-014 Working-set beacon for live awareness without a ticket
+- **Context:** The owner asked how peers can know what a developer is doing when nobody declared an intent.
+- **Options:** (a) rely on declared intents; (b) a resident daemon with a file watcher streaming changes; (c) a debounced, hook-triggered beacon on a replaceable presence ref.
+- **Decision:** (c). An automatic, identifiers-only beacon published to `refs/diplomat/presence/<device>`, triggered by agent PostToolUse hooks and git post-commit/checkout/merge hooks. Peers pick it up through throttled background fetches; a PreToolUse warning fires before editing a colliding file. `diplomat watch` (b) is opt-in on the roadmap.
+- **Why:** Keeps the daemonless, no-listening-socket design (D-005) while giving minute-level awareness. A replaceable ref avoids history growth. The privacy controls (show/pause/policy/private branches) keep the developer in charge of what is shared.
+
+## D-015 This repository's own secret guard
+- **Context:** This repo may become public; the owner requires that no secret can ever reach the remote.
+- **Decision:** Fail-closed `pre-commit` + `pre-push` hooks (gitleaks 8.30.1 with default rules + custom rules, forbidden secret file names, no inline suppressions or ignore files), activated by `scripts/setup-dev.sh|.ps1`. A Claude Code `PreToolUse` guard denies hook bypasses (skip-verify flags, hooks-path changes) and asks before agents edit guard files. A CI full-history scan is the last net. `AGENTS.md` states the rules for every agent.
+- **Why:** Defence in depth. Hooks prevent; the agent guard stops the most likely bypass (an agent "fixing" a blocked commit); CI detects clones where hooks were never activated. Tests build fake secrets at runtime so no allowlist hole is needed.
+- **Side effect:** the agent guard also refuses *any* shell command whose text mentions those bypass flags, even in docs or grep, so agents edit such text with file-edit tools instead.
+- **Limit:** git can't force hooks on a fresh clone, and a human can always bypass locally. Recommended: enable GitHub push protection on the remote as a server-side block.

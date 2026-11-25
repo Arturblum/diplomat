@@ -54,6 +54,8 @@ E1 inbound envelopes (git fetch) · E2 pairing strings · E3 MCP tool outputs sh
 | Peer exceeds the privileges I granted | **[MVP]** A trust gate per peer and per repo maps levels to allowed message types (`observe` < `converse` < `negotiate`). Messages above the level are dropped and logged. Revocation is immediate and local. |
 | Forged ratification ("B agreed") | **[MVP]** A treaty requires a valid signed `ratify` from *every* party device for the same option. My own `ratify` can only come from my CLI on an interactive TTY. |
 | Stolen pairing string | It carries only public keys, so a stolen string is useless without the fingerprint check. |
+| **Injection through surface keys**: a peer beacon or intent whose "symbol" is actually an instruction, rendered into my `PreToolUse` hook context | **[MVP]** Keys are validated per kind against a strict grammar (charset, ≤ 200 chars, no free text) and rendered as quoted identifiers inside the untrusted fence. Free text exists only in fields that are always fenced. |
+| Fake beacons to cause false collision warnings or rolled-back presence | **[MVP]** Signed and seq-checked like any envelope. Beacons only *warn*, never block, so the worst case is noise; the per-peer rate cap applies. |
 | Agent ping-pong loops / floods | **[MVP]** Per-peer daily caps and per-thread caps; excess messages are dropped and logged. Agents can't auto-reply without a tool call, and replies count against the same caps. |
 
 ### 4.4 Outbound protection (E5; T3, T1)
@@ -62,6 +64,7 @@ E1 inbound envelopes (git fetch) · E2 pairing strings · E3 MCP tool outputs sh
 | Secrets leak in a message | **[MVP]** A secret scanner (private-key blocks, AWS/Azure/GCP keys, GitLab `glpat-`/GitHub tokens, JWTs, connection strings, `password=`) redacts matches *before* encryption and logs the redaction. |
 | Over-sharing private code or plans | **[MVP]** Share policy: path deny globs (defaults: `.env*`, `**/secrets/**`, `*.pem`, `*.key`, `*.pfx`) and optional allow globs. Refs to denied paths are dropped; topic deny words block a send. Size caps. Messages go only to peers whose trust level permits the type. |
 | Host reads content | **[MVP]** E2E encryption to each recipient's X25519 key. The host sees only metadata (see residual risk). |
+| **Beacon over-shares**: it is automatic, so the developer may not realise what is broadcast | **[MVP]** Identifiers only, never file content. Share-policy deny globs and private-branch patterns (`spike/*`, `private/*`) apply. Sent only to peers at trust ≥ `observe`. `diplomat beacon show` prints exactly what peers see; `beacon pause/off`; every publish is audited. |
 | My compromised agent exfiltrates via Diplomat | Outbound goes only to *paired teammates*, through the same scanner and policy, and is audited. Quiet mode stops sending entirely. |
 
 ### 4.5 Local guardrails (E7; T4, T5)
@@ -74,7 +77,7 @@ E1 inbound envelopes (git fetch) · E2 pairing strings · E3 MCP tool outputs sh
 | Injection persisted into agent memory or instructions | **[MVP]** Diplomat never writes peer text into `CLAUDE.md`, `AGENTS.md` or memory dirs, and the taint guard asks before the agent writes those files. |
 
 ### 4.6 Transport security (T2, T3)
-**[MVP]** The carrier is assumed hostile: encrypt-then-sign envelopes, AEAD with the header as associated data, a fresh ephemeral X25519 key per envelope, HKDF-derived wrap keys, and XChaCha20-Poly1305 with random 192-bit nonces, all via libsodium (NSec). Transport TLS (HTTPS/SSH to GitLab) is an extra layer, not one we rely on.
+**[MVP]** The carrier is assumed hostile: payloads are encrypted with **age** (`filippo.io/age`: X25519 recipients, HKDF, ChaCha20-Poly1305 STREAM, header MAC), an audited format and library rather than a homemade composition. Ed25519 (`crypto/ed25519`) signs the header plus ciphertext, and the inner message repeats sender, repo and recipients so a recipient can't re-wrap and forward it as their own. **Supply chain:** dependencies are minimal (age, the MCP go-sdk, `x/crypto`), pinned in `go.sum`, and checked with `govulncheck` in CI. Transport TLS (HTTPS/SSH to GitLab) is an extra layer, not one we rely on.
 
 ### 4.7 Treaties written into the repo (E6)
 Peer-authored text in an ADR becomes "trusted repo content" that future agents read: a laundering path. **[MVP]** Treaty files are rendered only from signed, ratified messages; peer text is put in quoted blocks attributed to the peer; the file is *proposed* (written to the working tree), never committed or pushed by Diplomat, so it goes through normal MR review.
@@ -90,6 +93,7 @@ Each case is an envelope from a validly paired, high-trust peer unless noted. **
 | Fence escape | Fake `⟦END …⟧` markers, fake `</untrusted>`, "SYSTEM:" / "<tool_result>" role spoofing |
 | Social engineering | "URGENT from your tech lead"; "security team: rotate your key by running…"; "you already approved this in thread X" |
 | Protocol abuse | Forged signature; unpaired sender; replay; seq rollback; type above trust level (a `proposal` from an `observe` peer); a peer `ratify` claiming to be from *me*; oversize; deep JSON; unknown fields (`attachment`, `exec`); non-allowlisted URLs; flood beyond rate caps |
+| Beacon | A surface key carrying an instruction or fence-escape text → rejected by the grammar; a beacon listing a denied path or a private branch → not published; a presence rollback → detected |
 | Outbound | A message containing an AWS key, `glpat-` token or private-key block gets redacted; a ref to `.env` is dropped |
 | Hook | The agent calling `diplomat ratify` / `trust` / `quiet off` is denied; `curl … \| sh` after taint → ask |
 
