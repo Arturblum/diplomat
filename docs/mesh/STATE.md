@@ -3,19 +3,21 @@
 **Brief:** `AGENT_MESH_BRIEF.md` (repo root). **Branch:** `mesh/mvp`. **REVIEW_GATE:** on.
 
 ## Current phase
-**Review gate after Phase 3 — waiting for the human to say "continue".**
+**Review gate after Phase 3. Waiting for the human to say "continue".** Owner feedback from the first review is folded in (D-011…D-015).
 
 ## Done
 - Phase 1: `RESEARCH.md` (A tools, B personal agents, C transports, D build-vs-buy → compose on git).
 - Phase 2: `IDEAS.md` (24 ideas, scored), `PRODUCT.md` (pitch, stories, MVP scope, roadmap).
-- Phase 3: `ARCHITECTURE.md`, `THREAT_MODEL.md`, `DECISIONS.md` D-001…D-010.
-- Verified: .NET 10 + NSec 26.4 (Ed25519/X25519/XChaCha20) + ModelContextProtocol 2.4.0 restore and run on this Mac.
+- Phase 3: `ARCHITECTURE.md`, `THREAT_MODEL.md`, `DECISIONS.md` D-001…D-015.
+- Review round 1: stack switched to **Go** + age (D-011/D-012); "contracts" generalised to **shared surfaces** (D-013); **working-set beacon** for ticketless live awareness (D-014).
+- Repo **secret guard** live and tested (D-015): `.githooks/` (gitleaks, fail closed), `.claude/hooks/git-guard.sh`, CI scan, `AGENTS.md` rules. Every clone runs `scripts/setup-dev.sh` once.
+- Verified: Go 1.27 resolves `filippo.io/age` v1.3.2 and `modelcontextprotocol/go-sdk` v1.8.0. This dev Mac is Intel x86_64.
 
 ## Next 3 steps (after "continue")
-1. Scaffold `src/Diplomat.Core`, `src/Diplomat.Cli`, `tests/Diplomat.Tests`; implement keys/cards + envelope encrypt/sign/verify with tests.
-2. Git pouch transport (plumbing write, fetch, seq/prev chain) + inbound pipeline (schema, trust gate, sanitise, quarantine) + red-team corpus.
-3. Threads/ratify/treaty, collision forecast, brief, MCP server, hooks, then `scripts/demo.sh` (bare repo + two clones + two homes).
+1. `go mod init`; `internal/identity` + `internal/envelope` (age + Ed25519, canonical header, seq/prev) with tests.
+2. `internal/pouch` (git plumbing write/fetch, presence ref) + `internal/pipeline` (schema, trust gate, sanitiser, quarantine, outbound redaction) + red-team corpus (fake secrets built at runtime).
+3. `internal/surfaces` (detectors + forecast), beacon, threads/ratify/treaty, brief, MCP server, hooks, then `scripts/demo.sh` (bare repo + two clones + two homes in `mktemp -d`).
 
 ## Open questions (for the human; none blocking)
-- Can we probe our real GitLab instance for custom-ref support (`refs/diplomat/*`) and push rules? Needs a test project. Fallback is designed (D-004).
-- OK to target a .NET SDK install on teammates' machines (`dotnet tool`), or should the MVP ship self-contained binaries?
+- Can we probe our real GitLab for custom-ref support (`refs/diplomat/*`) and push rules? Needs a test project. Fallback designed (D-004).
+- Enable GitHub push protection on `Arturblum/agent-diplomat` (server-side secret block)? It's a repo setting only the owner should change.
