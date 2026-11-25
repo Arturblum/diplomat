@@ -83,6 +83,12 @@ type Engine struct {
 	Now          func() time.Time
 }
 
+// Verifier is a brain whose adapter must be checked before each run. An unverified adapter
+// refuses to run (THREAT_MODEL §6.8).
+type Verifier interface {
+	Verify() error
+}
+
 // Report is what one run did.
 type Report struct {
 	Actions     []string
@@ -140,16 +146,21 @@ func (e *Engine) keepVerified(args []message.Argument) []message.Argument {
 // Run processes every thread that is waiting on this developer's envoy once.
 func (e *Engine) Run(all map[string]*threads.Thread) (*Report, error) {
 	rep := &Report{}
-	if e.Mandate.Autonomy == "off" {
+	if e.Mandate.Autonomy == AutonomyOff {
 		return rep, nil
 	}
 	if n := e.Repo.RateAdd("envoy-runs", e.now()); n > e.Mandate.Budget.MaxRunsPerDay {
 		return rep, fmt.Errorf("envoy run budget (%d per day) exhausted", e.Mandate.Budget.MaxRunsPerDay)
 	}
 	me := e.Dev.Card.DeviceID
-	ts := threads.Sorted(all)
-	sort.SliceStable(ts, func(i, j int) bool { return ts[i].ID < ts[j].ID })
-	for _, t := range ts {
+	ids := make([]string, 0, len(all))
+	for id := range all {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids) // deterministic order
+	var todo []*threads.Thread
+	for _, id := range ids {
+		t := all[id]
 		if !contains(t.Proposal.Parties, me) {
 			continue
 		}
@@ -163,6 +174,17 @@ func (e *Engine) Run(all map[string]*threads.Thread) (*Report, error) {
 		if t.Last().Mine && t.MyPositions() > 0 {
 			continue // nothing new since I last spoke
 		}
+		todo = append(todo, t)
+	}
+	if len(todo) == 0 {
+		return rep, nil
+	}
+	if v, ok := e.Brain.(Verifier); ok { // checked only when a model call is about to happen
+		if err := v.Verify(); err != nil {
+			return rep, err
+		}
+	}
+	for _, t := range todo {
 		if err := e.runThread(t, rep); err != nil {
 			rep.Actions = append(rep.Actions, fmt.Sprintf("thread %.8s: %v", t.ID, err))
 		}

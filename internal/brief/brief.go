@@ -33,6 +33,7 @@ type Brief struct {
 	Interrupt   []string
 	Brief       []string
 	WhileAway   []string
+	Unrecorded  []string // my own architecture-significant additions with no design item
 	Treaties    []string
 	Omitted     int
 	Quarantined int
@@ -85,6 +86,12 @@ func indent(s string) string {
 	return strings.Join(lines, "\n")
 }
 
+// FromPeers reports whether the brief carries anything beyond my own work, i.e. whether showing it
+// to an agent counts as surfacing peer content (and so taints the session).
+func (br Brief) FromPeers() bool {
+	return len(br.NeedsYou)+len(br.Interrupt)+len(br.Brief)+len(br.WhileAway)+len(br.Treaties)+br.Quarantined > 0
+}
+
 // Build assembles the structured brief.
 func Build(in Inputs) Brief {
 	br := Brief{Quarantined: in.Quarantined, Treaties: in.Treaties}
@@ -97,16 +104,18 @@ func Build(in Inputs) Brief {
 		}
 	}
 	for _, c := range in.Conflicts {
-		switch c.Level {
-		case design.Interrupt:
+		switch {
+		case c.Class == design.ClassUnrecorded:
+			br.Unrecorded = append(br.Unrecorded, c.Summary)
+		case c.Level == design.Interrupt:
 			br.Interrupt = append(br.Interrupt, describe(c))
-		case design.Brief:
+		case c.Level == design.Brief:
 			br.Brief = append(br.Brief, describe(c))
 		default:
 			br.Omitted++
 		}
 	}
-	br.HasContent = len(br.NeedsYou)+len(br.Interrupt)+len(br.Brief)+len(br.WhileAway)+len(br.Treaties)+br.Quarantined > 0
+	br.HasContent = br.FromPeers() || len(br.Unrecorded) > 0
 	return br
 }
 
@@ -114,7 +123,7 @@ func Build(in Inputs) Brief {
 func whileAway(t *threads.Thread, in Inputs) string {
 	var lines []string
 	for _, e := range t.Entries {
-		if in.Since != "" && e.TS <= in.Since {
+		if in.Since != "" && !message.TSLess(in.Since, e.TS) {
 			continue
 		}
 		who := "you (your envoy)"
@@ -179,6 +188,7 @@ func Markdown(in Inputs, br Brief) string {
 	section("Conflicts to settle now", br.Interrupt)
 	section("While you were away: what your envoy did", br.WhileAway)
 	section("Affects your work (FYI)", br.Brief)
+	section("Record or announce? (your own new decisions)", br.Unrecorded)
 	section("New decisions on the default branch", br.Treaties)
 	if br.Quarantined > 0 {
 		fmt.Fprintf(&b, "## Held back\n\n%d peer message(s) were quarantined and are NOT shown to agents. Review with `diplomat quarantine`.\n\n", br.Quarantined)
@@ -203,6 +213,9 @@ func Summary(br Brief) string {
 	}
 	if n := len(br.Brief); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d change(s) that touch your work", n))
+	}
+	if n := len(br.Unrecorded); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d design decision(s) to record or announce", n))
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "; ")

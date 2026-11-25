@@ -199,3 +199,46 @@ func TestDesignConflicts(t *testing.T) {
 		t.Fatalf("a superseded ADR must not govern: %+v", cs)
 	}
 }
+
+// ARCHITECTURE §7.4 row 3: drift is brief, or interrupt when the change is breaking.
+func TestBreakingDriftInterrupts(t *testing.T) {
+	adrs := []design.ADR{{ID: "ADR-0003", Status: "accepted", Topics: []string{"persistence/money"}, Governs: []string{"symbol:Money*"}}}
+	level := func(sig string) string {
+		me := design.Mine{Surfaces: []message.Surface{{Kind: "symbol", Key: "MoneyFormat", Change: "modify", Sig: sig}}}
+		for _, c := range design.Forecast(me, nil, adrs) {
+			if c.Class == design.ClassDrift {
+				return c.Level
+			}
+		}
+		return ""
+	}
+	if got := level("breaking"); got != design.Interrupt {
+		t.Fatalf("breaking drift: %q", got)
+	}
+	if got := level("additive"); got != design.Brief {
+		t.Fatalf("additive drift: %q", got)
+	}
+}
+
+// ARCHITECTURE §7.2: a new dependency with no design item prompts "record or announce?".
+func TestUnrecordedDecisionPrompt(t *testing.T) {
+	dep := message.Surface{Kind: "dependency", Key: "nuget:Polly", Change: "add", Sig: "additive"}
+	unrecorded := func(me design.Mine) bool {
+		for _, c := range design.Forecast(me, nil, nil) {
+			if c.Class == design.ClassUnrecorded {
+				return true
+			}
+		}
+		return false
+	}
+	if !unrecorded(design.Mine{Surfaces: []message.Surface{dep}}) {
+		t.Fatal("a new dependency with no design item must prompt")
+	}
+	covered := design.Mine{Surfaces: []message.Surface{dep}, Items: []message.DesignItem{{Topic: "resilience/retries", Choice: "Polly", Governs: []string{"dependency:nuget:Polly"}}}}
+	if unrecorded(covered) {
+		t.Fatal("a dependency governed by a design item must not prompt")
+	}
+	if unrecorded(design.Mine{Surfaces: []message.Surface{{Kind: "symbol", Key: "Foo", Change: "add", Sig: "additive"}}}) {
+		t.Fatal("an ordinary symbol is not a design decision")
+	}
+}

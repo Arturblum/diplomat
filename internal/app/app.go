@@ -232,9 +232,14 @@ func (a *App) PeerViews() []design.Peer {
 	in, _ := a.Repo.Inbox()
 	latest := map[string]store.Record{}
 	for _, r := range in {
-		if r.Msg.Type == message.TypeIntent {
-			latest[r.From] = r
+		if r.Msg.Type != message.TypeIntent {
+			continue
 		}
+		if exp, err := time.Parse(time.RFC3339Nano, r.Msg.Intent.Expires); err == nil && a.now().After(exp) {
+			delete(latest, r.From) // an expired intent no longer describes their work
+			continue
+		}
+		latest[r.From] = r
 	}
 	for dev, r := range latest {
 		v := get(dev, r.FromName)
@@ -336,7 +341,7 @@ func (a *App) Brief(update bool) (string, brief.Brief, error) {
 	held, _ := a.Repo.Held()
 	nq := 0
 	for _, h := range held {
-		if cur.At == "" || h.TS > cur.At {
+		if cur.At == "" || message.TSLess(cur.At, h.TS) {
 			nq++
 		}
 	}

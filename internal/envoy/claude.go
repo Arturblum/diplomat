@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -37,7 +38,7 @@ const ActionSchema = `{"type":"object","additionalProperties":false,"required":[
 type ClaudeBrain struct {
 	Bin        string  // default "claude"
 	Model      string  // optional
-	MaxUSD     float64 // per run
+	MaxUSD     float64 // spending cap for one model call
 	Timeout    time.Duration
 	WorkDir    string // an empty temp directory, so no project CLAUDE.md or settings are picked up
 	runForTest func(ctx context.Context, name string, args []string, stdin string, dir string) ([]byte, error)
@@ -119,12 +120,48 @@ func (c ClaudeBrain) Prompt(in Input) string {
 	return b.String()
 }
 
+// Verify refuses to run an unverified adapter (THREAT_MODEL §6.8): the installed CLI must document
+// every flag the isolation depends on. A CLI that renamed or dropped one fails here, before any
+// thread is shown to a model.
+func (c ClaudeBrain) Verify() error {
+	bin := c.bin()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("claude envoy adapter: cannot run %s --help: %w", bin, err)
+	}
+	return VerifyHelp(string(out), c.Args())
+}
+
+// VerifyHelp checks that help text documents every flag in args (an arg starting with "-").
+func VerifyHelp(help string, args []string) error {
+	var missing []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		re := regexp.MustCompile(`(^|[\s,\[])` + regexp.QuoteMeta(a) + `([\s,=\]]|$)`)
+		if !re.MatchString(help) {
+			missing = append(missing, a)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("claude envoy adapter not verified for this CLI version: it does not support %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func (c ClaudeBrain) bin() string {
+	if c.Bin == "" {
+		return "claude"
+	}
+	return c.Bin
+}
+
 // Decide runs the CLI and parses its structured output.
 func (c ClaudeBrain) Decide(in Input) (Action, error) {
-	bin := c.Bin
-	if bin == "" {
-		bin = "claude"
-	}
+	bin := c.bin()
 	to := c.Timeout
 	if to == 0 {
 		to = 3 * time.Minute

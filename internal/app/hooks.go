@@ -10,8 +10,10 @@ import (
 
 	"github.com/Arturblum/agent-diplomat/internal/brief"
 	"github.com/Arturblum/agent-diplomat/internal/design"
+	"github.com/Arturblum/agent-diplomat/internal/envoy"
 	"github.com/Arturblum/agent-diplomat/internal/guard"
 	"github.com/Arturblum/agent-diplomat/internal/message"
+	"github.com/Arturblum/agent-diplomat/internal/store"
 )
 
 // HookInput is the subset of Claude Code's hook payload that Diplomat reads.
@@ -109,32 +111,56 @@ func (a *App) HookSessionStart() string {
 	_, _ = a.Sync()
 	a.markSynced()
 	_ = a.RefreshForecastCache()
-	_, _, _ = a.PublishBeaconQuiet()
-	if os.Getenv("DIPLOMAT_AUTO_ENVOY") == "1" && a.Mandate().Autonomy != "off" {
+	_, _, _ = a.PublishBeacon(false)
+	if os.Getenv("DIPLOMAT_AUTO_ENVOY") == "1" && a.Mandate().Autonomy != envoy.AutonomyOff {
 		a.spawnSelf("envoy", "run")
 	}
 	md, br, err := a.Brief(true)
 	if err != nil || !br.HasContent {
 		return ""
 	}
-	_ = a.Home.Taint()
-	ctx := "Diplomat (peer coordination) has news for your developer. " + message.Preamble + "\n\nSummary: " + brief.Summary(br) + "\n\n" + md
-	if len(ctx) > 8000 {
-		ctx = ctx[:8000] + "\n[truncated; run `diplomat brief`]"
+	if br.FromPeers() {
+		_ = a.Home.Taint()
+	}
+	head := "Diplomat (peer coordination) has news for your developer. " + message.Preamble + "\n\nSummary: " + brief.Summary(br)
+	ctx := head + "\n\n" + md
+	if len(ctx) > maxSessionContext {
+		// Never cut the brief: a cut could split a rune or drop the closing fence of peer content.
+		ctx = head + "\n\n[The full brief is too long for session context; run `diplomat brief`.]"
 	}
 	return hookJSON("SessionStart", map[string]any{"additionalContext": ctx})
 }
 
-// PublishBeaconQuiet publishes the beacon and swallows the "why not" detail.
-func (a *App) PublishBeaconQuiet() (bool, string, error) { return a.PublishBeacon(false) }
+// maxSessionContext caps what SessionStart injects into the agent's context.
+const maxSessionContext = 8000
+
+// editTools are the agent tools that write files (PreToolUse warns and PostToolUse refreshes on them).
+var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
+
+// hookPath is the file a tool call targets ("" for none).
+func (in HookInput) hookPath() string {
+	if p := in.str("file_path"); p != "" {
+		return p
+	}
+	return in.str("notebook_path")
+}
+
+// GuardPreToolUse is the stateless taint guard. It needs only the Diplomat home, so it also runs
+// outside a Diplomat repository. It returns the hook output, or "" when the call may proceed.
+func GuardPreToolUse(home *store.Home, in HookInput) string {
+	v := guard.Check(guard.Call{Tool: in.ToolName, Command: in.str("command"), Path: in.hookPath(), Home: home.Dir, Tainted: home.Tainted(TaintTTL)})
+	if v.Decision == guard.Allow {
+		return ""
+	}
+	return hookJSON("PreToolUse", map[string]any{"permissionDecision": v.Decision, "permissionDecisionReason": "DIPLOMAT: " + v.Reason})
+}
 
 // HookPostToolUse keeps my beacon fresh after edits (debounced) and the forecast cache warm.
 func (a *App) HookPostToolUse(in HookInput) string {
 	if a.Home.Quiet() {
 		return ""
 	}
-	switch in.ToolName {
-	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+	if editTools[in.ToolName] {
 		_, _, _ = a.PublishBeacon(false)
 		_ = a.RefreshForecastCache()
 	}
@@ -143,14 +169,10 @@ func (a *App) HookPostToolUse(in HookInput) string {
 
 // HookPreToolUse applies the taint guard and adds collision warnings before editing a hot file.
 func (a *App) HookPreToolUse(in HookInput) string {
-	path := in.str("file_path")
-	if path == "" {
-		path = in.str("notebook_path")
+	if out := GuardPreToolUse(a.Home, in); out != "" {
+		return out
 	}
-	v := guard.Check(guard.Call{Tool: in.ToolName, Command: in.str("command"), Path: path, Home: a.Home.Dir, Tainted: a.Home.Tainted(TaintTTL)})
-	if v.Decision != guard.Allow {
-		return hookJSON("PreToolUse", map[string]any{"permissionDecision": v.Decision, "permissionDecisionReason": "DIPLOMAT: " + v.Reason})
-	}
+	path := in.hookPath()
 	if a.Home.Quiet() {
 		return ""
 	}
@@ -158,7 +180,7 @@ func (a *App) HookPreToolUse(in HookInput) string {
 		a.markSynced()
 		a.spawnSelf("sync", "--quiet")
 	}
-	if path == "" || (in.ToolName != "Edit" && in.ToolName != "Write" && in.ToolName != "MultiEdit") {
+	if path == "" || !editTools[in.ToolName] {
 		return ""
 	}
 	rel := path

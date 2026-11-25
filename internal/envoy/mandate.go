@@ -11,16 +11,27 @@ import (
 
 // Budget caps an envoy's activity.
 type Budget struct {
-	MaxRounds     int     `json:"maxRounds"`
-	MaxRunsPerDay int     `json:"maxRunsPerDay"`
-	MaxUSDPerRun  float64 `json:"maxUsdPerRun"`
+	MaxRounds     int `json:"maxRounds"`
+	MaxRunsPerDay int `json:"maxRunsPerDay"`
+	// MaxUSDPerCall is each model call's spending cap (passed as the CLI's --max-budget-usd).
+	MaxUSDPerCall float64 `json:"maxUsdPerCall"`
 	// MaxBrainCallsPerDay bounds model calls (each can cost money). Zero means the default of 60.
 	MaxBrainCallsPerDay int `json:"maxBrainCallsPerDay"`
 }
 
+// Autonomy is how far an envoy may go without its developer.
+type Autonomy string
+
+// Autonomy levels.
+const (
+	AutonomyOff     Autonomy = "off"     // the envoy never runs
+	AutonomyDiscuss Autonomy = "discuss" // it argues positions but never initials
+	AutonomyInitial Autonomy = "initial" // it may initial an accord inside the mandate
+)
+
 // Mandate is private to its developer and never sent to anyone.
 type Mandate struct {
-	Autonomy  string   `json:"autonomy"`  // off | discuss | initial
+	Autonomy  Autonomy `json:"autonomy"`
 	Negotiate []string `json:"negotiate"` // topic globs the envoy may settle
 	Escalate  []string `json:"escalate"`  // topic globs that always come to the human
 	RedLines  []string `json:"redLines"`  // private constraints the envoy must hold
@@ -31,17 +42,17 @@ type Mandate struct {
 // persistence topics always escalate, and anything it has no explicit permission for escalates.
 func DefaultMandate() Mandate {
 	return Mandate{
-		Autonomy:  "initial",
+		Autonomy:  AutonomyInitial,
 		Negotiate: []string{"api/*", "naming/*", "messaging/*", "errors/*", "resilience/*"},
 		Escalate:  []string{"security/*", "auth/*", "persistence/*"},
-		Budget:    Budget{MaxRounds: 6, MaxRunsPerDay: 40, MaxUSDPerRun: 0.5, MaxBrainCallsPerDay: 60},
+		Budget:    Budget{MaxRounds: 6, MaxRunsPerDay: 40, MaxUSDPerCall: 0.5, MaxBrainCallsPerDay: 60},
 	}
 }
 
 // Valid reports whether the mandate is well formed.
 func (m Mandate) Valid() error {
 	switch m.Autonomy {
-	case "off", "discuss", "initial":
+	case AutonomyOff, AutonomyDiscuss, AutonomyInitial:
 	default:
 		return fmt.Errorf("autonomy must be off, discuss or initial (got %q)", m.Autonomy)
 	}
@@ -53,7 +64,7 @@ func (m Mandate) Valid() error {
 
 // MayInitial is the in-code gate for initialing an accord. A false result becomes an escalation.
 func (m Mandate) MayInitial(topic string, myRounds int) (bool, string) {
-	if m.Autonomy != "initial" {
+	if m.Autonomy != AutonomyInitial {
 		return false, fmt.Sprintf("autonomy is %q: only you can settle this", m.Autonomy)
 	}
 	if topic == "" {

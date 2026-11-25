@@ -46,11 +46,7 @@ func (a *App) PublishBeacon(force bool) (published bool, why string, err error) 
 	if a.Set.Share.BranchPrivate(ws.Branch) {
 		return false, "branch is private", nil
 	}
-	state := "active"
-	if len(ws.Surfaces) == 0 {
-		state = "idle"
-	}
-	b := &message.Beacon{Branch: ws.Branch, Surfaces: ws.Surfaces, State: state, LastActivity: a.now().UTC().Format(time.RFC3339)}
+	b := &message.Beacon{Branch: ws.Branch, Surfaces: ws.Surfaces, State: a.workState(ws), LastActivity: a.now().UTC().Format(time.RFC3339)}
 	shared := a.MyItems(true)
 	h := sha256.New()
 	hb, _ := json.Marshal(struct {
@@ -80,17 +76,28 @@ func (a *App) beaconWorkingSet() (*surfaces.WorkingSet, error) {
 	return surfaces.Compute(a.Git, a.Set.Share)
 }
 
+// workState is the beacon state: "merged" once the branch's upstream was deleted on the remote
+// (GitLab deletes a merged source branch, squash or not; seen after a pruning fetch), else
+// "active" with changes or "idle" without. A merged branch drops out of peers' forecasts.
+func (a *App) workState(ws *surfaces.WorkingSet) string {
+	if ws.Branch != "" && ws.Branch != "HEAD" {
+		if out, err := a.Git.Out("for-each-ref", "--format=%(upstream:track)", "refs/heads/"+ws.Branch); err == nil && strings.TrimSpace(out) == "[gone]" {
+			return "merged"
+		}
+	}
+	if len(ws.Surfaces) == 0 {
+		return "idle"
+	}
+	return "active"
+}
+
 // BeaconPreview returns exactly what peers would see.
 func (a *App) BeaconPreview() (*message.Message, error) {
 	ws, err := a.beaconWorkingSet()
 	if err != nil {
 		return nil, err
 	}
-	state := "active"
-	if len(ws.Surfaces) == 0 {
-		state = "idle"
-	}
-	return &message.Message{Type: message.TypeBeacon, Beacon: &message.Beacon{Branch: ws.Branch, Surfaces: ws.Surfaces, State: state}, Design: a.MyItems(true)}, nil
+	return &message.Message{Type: message.TypeBeacon, Beacon: &message.Beacon{Branch: ws.Branch, Surfaces: ws.Surfaces, State: a.workState(ws)}, Design: a.MyItems(true)}, nil
 }
 
 // PauseBeacon pauses publishing for d (0 resumes).
@@ -131,6 +138,29 @@ func (a *App) OpenThread(topic, question string, options []message.Option, recom
 	m := &message.Message{Type: message.TypeProposal, To: peers, Proposal: &message.Proposal{Topic: topic, Question: question, Options: options,
 		Recommended: recommended, Parties: parties, ADRs: adrs, Conflict: "design-vs-design"}}
 	return a.Sender.Send(m)
+}
+
+// Reply posts free text in a thread: a question, or a reply to one. It goes through the outbound
+// pipeline (share policy, secret redaction, caps) like every message, and never moves the thread
+// toward a decision: it only reopens discussion.
+func (a *App) Reply(t *threads.Thread, typ, body string) (*outbound.Result, error) {
+	if typ != message.TypeReply && typ != message.TypeQuestion {
+		return nil, errors.New("a thread message is a question or a reply")
+	}
+	if strings.TrimSpace(body) == "" {
+		return nil, errors.New("the message is empty")
+	}
+	switch t.State {
+	case threads.Ratified, threads.Rejected, threads.Withdrawn:
+		return nil, fmt.Errorf("thread is %s", t.State)
+	}
+	var to []string
+	for _, p := range t.Proposal.Parties {
+		if p != a.Dev.Card.DeviceID {
+			to = append(to, p)
+		}
+	}
+	return a.Sender.Send(&message.Message{Type: typ, Thread: t.ID, To: to, Body: body})
 }
 
 // Decide sends a human ratification or rejection. It refuses unless the thread is in a state that

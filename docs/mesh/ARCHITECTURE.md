@@ -207,7 +207,8 @@ The score combines conflict class, significance, confidence (developer-confirmed
 - **A separate, sandboxed agent run, not the developer's coding session.** `diplomat envoy run` asks a *brain* what to do in each thread that is waiting on this side. The Claude brain launches the developer's own Claude Code headless with **no tools at all** (`claude -p --tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --json-schema <action schema> --system-prompt <charter> --max-budget-usd <cap>`, in an empty temp directory) and receives the thread as text with all peer prose fenced. The model can only **return one JSON action** (`position | accord | escalate | wait`); Diplomat validates it and applies it through the mandate gate. There is therefore **no envoy MCP profile and no tool the model could call**, which is stricter than the original design (D-019). A Codex adapter is not implemented. A deterministic `ScriptedBrain` follows the same charter and powers the demo and tests.
 - **When it runs:** whenever there is an inbound negotiation message or an open thread awaiting this side. It is triggered by the developer's hooks (session start/stop, post-tool-use, detached and rate-limited) and, if the developer enables it, by an OS scheduler entry (launchd, cron or Task Scheduler) every 5 minutes, backing off to hourly when idle. **There is still no daemon and no listening socket** (D-005): each run fetches, thinks, replies and exits. A machine that's asleep negotiates when it wakes.
 - **Latency:** one round per one to two scheduler ticks (minutes). A typical 4–6 round negotiation takes well under an hour with both machines awake. While a thread is hot, the tick shortens to 1 minute for 30 minutes.
-- **Cost control:** each run uses the developer's own model plan, capped per run (`--max-budget-usd`), per thread (max rounds) and per day (max runs). A peer can't drain the budget, because inbound rate caps apply first.
+- **Cost control:** each run uses the developer's own model plan, capped per model call (`--max-budget-usd`, mandate `--max-usd-per-call`), per thread (max rounds) and per day (max runs, and max model calls). A peer can't drain the budget, because inbound rate caps apply first.
+- **Adapter check:** before each run, the Claude adapter verifies that the installed CLI documents every flag the isolation depends on, and refuses to run otherwise (THREAT_MODEL §6.8).
 
 ### 8.2 Mandate and instructions (set by the human, private, never sent)
 `diplomat mandate` (CLI-only, like `trust`):
@@ -218,7 +219,7 @@ topics:
   escalate:  [persistence/*, security/*, auth/*]   # always bring these to me
 red_lines:                 # private constraints the envoy must hold
   - "No breaking change to the Orders API before release 3.2"
-budget: { max_rounds: 6, max_runs_per_day: 40, max_usd_per_run: 0.50 }
+budget: { max_rounds: 6, max_runs_per_day: 40, max_model_calls_per_day: 60, max_usd_per_call: 0.50 }
 ```
 Per-thread **instructions** are added when the developer says "talk to Dana's agent; I'm fine with X but not Y". The developer's coding agent can *draft* a mandate or instructions, but they take effect only after the human confirms them in the CLI. The mandate is enforced **in code**, not just in the prompt: initialing on an `escalate` topic, beyond `max_rounds`, or with `autonomy: discuss` is rejected by the tool itself and turns into an escalation.
 
@@ -310,3 +311,9 @@ scripts/demo.sh         two homes, two clones, one bare "GitLab" remote, both sc
 | `Proposal` without a topic | `Proposal.Topic` (design topic tag) added so the mandate can decide by topic; no topic means escalate | The mandate needs it |
 | Card display names free text | Grammar `[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}` | Names reach hook context, so they must be inert |
 | Local refs | Own refs staged at `refs/diplomat-out/*`; peers mirrored at `refs/diplomat-in/*`, so a failed push is retried on the next sync | Store-and-forward on the sender side |
+| MCP tools (§2) | Also `thread_list` (read-only: ids, topics, states). `thread_reply` sends a `question` or `reply`; it never initials or decides. `fyi` and `withdraw` have no agent tool | Agents need to find thread ids; discussion only, so no new decision path |
+| Envoy sees the whole thread | The envoy brain sees the proposal, positions and accords. Free-text `question`/`reply` messages are for the developers and their coding agents, and are not passed to the envoy model | Keeps peer prose out of the negotiating model unless it is a structured position |
+| Red lines enforced by the mandate | Red lines are free text in the model prompt only; the in-code gate covers autonomy, topics, rounds and local stake (§8.2) | A red line is prose; it cannot be checked deterministically |
+| `state: merged` (§6) | Published when the branch's upstream is gone after a pruning fetch (GitLab deletes merged source branches, squash or not). A branch merged without deleting its remote branch stays `idle` | Locally, a fast-forward-merged branch looks the same as a fresh one |
+| Unrecorded decisions (§7.2) | Prompted for new dependencies, schema changes/migrations and infra files with no design item or ADR covering them; shown in the brief under "Record or announce?". New modules, external calls and topics are not detected | Those kinds have detectors; the rest would need new ones |
+| Hooks trigger envoys (§8.1) | `session-start` starts a detached `envoy run` only when the developer exports `DIPLOMAT_AUTO_ENVOY=1` (and autonomy is not `off`); otherwise envoys run from the scheduler entry `diplomat envoy enable` prints | Spending model budget from a hook must be the developer's opt-in |

@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,7 +23,6 @@ import (
 
 	"github.com/Arturblum/agent-diplomat/internal/app"
 	"github.com/Arturblum/agent-diplomat/internal/envoy"
-	"github.com/Arturblum/agent-diplomat/internal/guard"
 	"github.com/Arturblum/agent-diplomat/internal/identity"
 	"github.com/Arturblum/agent-diplomat/internal/inbound"
 	"github.com/Arturblum/agent-diplomat/internal/mcpserver"
@@ -31,11 +31,6 @@ import (
 )
 
 const version = "0.1.0"
-
-type multi []string
-
-func (m *multi) String() string     { return strings.Join(*m, ",") }
-func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -49,7 +44,7 @@ func usage(w io.Writer) {
 
 Setup:       init, whoami, pair invite|accept, peers, trust, policy, doctor
 Daily:       brief, forecast, inbox, sync, beacon, intent, design record|list|confirm
-Negotiate:   thread open|list|show|reopen, ratify, reject, treaty write
+Negotiate:   thread open|list|show|reply|reopen, ratify, reject, treaty write
 Envoy:       mandate show|set, envoy run|enable
 Safety:      quiet on|off, quarantine, audit [verify], taint clear
 Integration: mcp (MCP stdio server), hook <event> (agent hooks)
@@ -140,13 +135,11 @@ func run(args []string, out io.Writer) error {
 var nameClean = regexp.MustCompile(`[^A-Za-z0-9 ._\-]+`)
 
 func cmdInit(args []string, out io.Writer) error {
-	var name string
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--name" && i+1 < len(args) {
-			name = args[i+1]
-			i++
-		}
+	f, err := parseFlags(args, 0, []string{"--name"})
+	if err != nil {
+		return err
 	}
+	name := f.get("--name")
 	if name == "" {
 		name = os.Getenv("USER")
 	}
@@ -210,20 +203,17 @@ func cmdPair(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fp, level := "", message.TrustObserve
-		for i := 2; i < len(args); i++ {
-			switch args[i] {
-			case "--fingerprint":
-				i++
-				fp = args[i]
-			case "--trust":
-				i++
-				l, ok := message.ParseTrust(args[i])
-				if !ok || l == 0 {
-					return fmt.Errorf("bad trust level")
-				}
-				level = l
+		f, err := parseFlags(args[2:], 0, []string{"--fingerprint", "--trust"})
+		if err != nil {
+			return err
+		}
+		fp, level := f.get("--fingerprint"), message.TrustObserve
+		if f.given("--trust") {
+			l, ok := message.ParseTrust(f.get("--trust"))
+			if !ok || l == 0 {
+				return fmt.Errorf("bad trust level")
 			}
+			level = l
 		}
 		want := identity.Fingerprint(card)
 		fmt.Fprintf(out, "Pairing with %q (device %s)\nfingerprint: %s\n", card.Name, card.DeviceID, want)
@@ -271,26 +261,54 @@ func cmdPeers(a *app.App, out io.Writer) error {
 }
 
 func cmdTrust(a *app.App, args []string, out io.Writer) error {
-	if len(args) < 2 {
-		return fmt.Errorf("usage: diplomat trust <peer> blocked|observe|converse|negotiate")
+	const use = "usage: diplomat trust <peer> <level> [--all-repos] | diplomat trust --all <level> [--all-repos]  (level: blocked|observe|converse|negotiate)"
+	f, err := parseFlags(args, 2, nil, "--all", "--all-repos")
+	if err != nil {
+		return fmt.Errorf("%v\n%s", err, use)
 	}
-	lvl, ok := message.ParseTrust(args[1])
+	want := 2
+	if f.on("--all") {
+		want = 1
+	}
+	if len(f.positional) != want {
+		return errors.New(use)
+	}
+	lvlArg := f.positional[want-1]
+	lvl, ok := message.ParseTrust(lvlArg)
 	if !ok {
-		return fmt.Errorf("bad level %q", args[1])
+		return fmt.Errorf("bad level %q", lvlArg)
 	}
 	repo := a.RepoID
-	if len(args) > 2 && args[2] == "--all-repos" {
+	if f.on("--all-repos") {
 		repo = "*"
 	}
-	dev := args[0]
-	if d, err := a.ResolvePeer(args[0]); err == nil {
-		dev = d
+	var devs []string
+	if f.on("--all") { // the emergency stop (THREAT_MODEL §4.5): trust --all blocked
+		ps, err := a.Home.Peers()
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
+			devs = append(devs, p.Card.DeviceID)
+		}
+	} else {
+		dev := f.positional[0]
+		if d, err := a.ResolvePeer(dev); err == nil {
+			dev = d
+		}
+		devs = []string{dev}
 	}
-	if err := a.Home.SetTrust(dev, repo, lvl); err != nil {
-		return err
+	for _, dev := range devs {
+		if err := a.Home.SetTrust(dev, repo, lvl); err != nil {
+			return err
+		}
+		a.Repo.Audit("trust", fmt.Sprintf("peer=%s level=%s repo=%s", dev, message.TrustName(lvl), repo))
 	}
-	a.Repo.Audit("trust", fmt.Sprintf("peer=%s level=%s", dev, message.TrustName(lvl)))
-	fmt.Fprintf(out, "%s is now %q\n", args[0], message.TrustName(lvl))
+	if f.on("--all") {
+		fmt.Fprintf(out, "%d peer(s) are now %q\n", len(devs), message.TrustName(lvl))
+	} else {
+		fmt.Fprintf(out, "%s is now %q\n", f.positional[0], message.TrustName(lvl))
+	}
 	return nil
 }
 
@@ -301,27 +319,25 @@ func cmdPolicy(a *app.App, args []string, out io.Writer) error {
 		fmt.Fprintln(out, string(b))
 		return nil
 	}
-	for i := 0; i+1 < len(args); i += 2 {
-		v := args[i+1]
-		switch args[i] {
-		case "--deny-path":
-			s.Share.DenyPaths = append(s.Share.DenyPaths, v)
-		case "--deny-word":
-			s.Share.DenyWords = append(s.Share.DenyWords, v)
-		case "--allow-path":
-			s.Share.AllowPaths = append(s.Share.AllowPaths, v)
-		case "--url-host":
-			s.Share.URLHosts = append(s.Share.URLHosts, v)
-		case "--private-branch":
-			s.Share.PrivateBranches = append(s.Share.PrivateBranches, v)
-		case "--spec":
-			s.Specs = append(s.Specs, v)
-		case "--remote-prefix":
-			s.RemotePrefix = v
-		case "--share-exploring":
+	f, err := parseFlags(args, 0, []string{"--deny-path", "--deny-word", "--allow-path", "--url-host", "--private-branch", "--spec", "--remote-prefix", "--share-exploring"})
+	if err != nil {
+		return err
+	}
+	s.Share.DenyPaths = append(s.Share.DenyPaths, f.all("--deny-path")...)
+	s.Share.DenyWords = append(s.Share.DenyWords, f.all("--deny-word")...)
+	s.Share.AllowPaths = append(s.Share.AllowPaths, f.all("--allow-path")...)
+	s.Share.URLHosts = append(s.Share.URLHosts, f.all("--url-host")...)
+	s.Share.PrivateBranches = append(s.Share.PrivateBranches, f.all("--private-branch")...)
+	s.Specs = append(s.Specs, f.all("--spec")...)
+	if f.given("--remote-prefix") {
+		s.RemotePrefix = f.get("--remote-prefix")
+	}
+	if f.given("--share-exploring") {
+		switch v := f.get("--share-exploring"); v {
+		case "true", "false":
 			s.Share.ShareExploring = v == "true"
 		default:
-			return fmt.Errorf("unknown policy option %s", args[i])
+			return fmt.Errorf("--share-exploring takes true or false")
 		}
 	}
 	a.Repo.Audit("policy", strings.Join(args, " "))
@@ -346,11 +362,15 @@ func cmdDoctor(a *app.App, out io.Writer) error {
 // ---- daily ----
 
 func cmdSync(a *app.App, args []string, out io.Writer) error {
+	f, err := parseFlags(args, 0, nil, "--quiet")
+	if err != nil {
+		return err
+	}
 	rep, err := a.Sync()
 	if err != nil {
 		return err
 	}
-	if len(args) > 0 && args[0] == "--quiet" {
+	if f.on("--quiet") {
 		return nil
 	}
 	if rep.FetchError != nil {
@@ -376,9 +396,11 @@ func cmdBeacon(a *app.App, args []string, out io.Writer) error {
 	case "pause":
 		d := 2 * time.Hour
 		if len(args) > 1 {
-			if x, err := time.ParseDuration(args[1]); err == nil {
-				d = x
+			x, err := time.ParseDuration(args[1])
+			if err != nil || x <= 0 {
+				return fmt.Errorf("bad duration %q (e.g. 90m, 2h)", args[1])
 			}
+			d = x
 		}
 		return a.PauseBeacon(d)
 	case "resume":
@@ -396,15 +418,11 @@ func cmdBeacon(a *app.App, args []string, out io.Writer) error {
 }
 
 func cmdIntent(a *app.App, args []string, out io.Writer) error {
-	var task, summary string
-	for i := 0; i+1 < len(args); i += 2 {
-		switch args[i] {
-		case "--task":
-			task = args[i+1]
-		case "--summary":
-			summary = args[i+1]
-		}
+	f, err := parseFlags(args, 0, []string{"--task", "--summary"})
+	if err != nil {
+		return err
 	}
+	task, summary := f.get("--task"), f.get("--summary")
 	if task == "" {
 		return fmt.Errorf("usage: diplomat intent --task <text> [--summary <text>]")
 	}
@@ -435,22 +453,17 @@ func cmdDesign(a *app.App, args []string, out io.Writer) error {
 		}
 		return a.ConfirmItem(args[1])
 	case "record":
-		it := message.DesignItem{Status: "adopting"}
-		for i := 1; i+1 < len(args); i += 2 {
-			v := args[i+1]
-			switch args[i] {
-			case "--topic":
-				it.Topic = v
-			case "--choice":
-				it.Choice = v
-			case "--status":
-				it.Status = v
-			case "--rationale":
-				it.Rationale = v
-			case "--governs":
-				it.Governs = strings.Split(v, ",")
-			case "--follows", "--amends", "--contradicts":
-				it.RelatesTo = append(it.RelatesTo, message.Relation{ADR: v, Relation: strings.TrimPrefix(args[i], "--")})
+		f, err := parseFlags(args[1:], 0, []string{"--topic", "--choice", "--status", "--rationale", "--governs", "--follows", "--amends", "--contradicts"})
+		if err != nil {
+			return err
+		}
+		it := message.DesignItem{Status: "adopting", Topic: f.get("--topic"), Choice: f.get("--choice"), Rationale: f.get("--rationale"), Governs: f.list("--governs")}
+		if f.given("--status") {
+			it.Status = f.get("--status")
+		}
+		for _, rel := range []string{"follows", "amends", "contradicts"} {
+			for _, adr := range f.all("--" + rel) {
+				it.RelatesTo = append(it.RelatesTo, message.Relation{ADR: adr, Relation: rel})
 			}
 		}
 		if err := a.RecordItem(it, "human"); err != nil {
@@ -472,15 +485,19 @@ func rel(it message.DesignItem) []string {
 }
 
 func cmdBrief(a *app.App, which string, args []string, out io.Writer) error {
+	f, err := parseFlags(args, 0, nil, "--keep")
+	if err != nil {
+		return err
+	}
 	if !a.Home.Quiet() {
 		_, _ = a.Sync()
 	}
-	update := which == "brief" && !(len(args) > 0 && args[0] == "--keep")
+	update := which == "brief" && !f.on("--keep")
 	md, br, err := a.Brief(update)
 	if err != nil {
 		return err
 	}
-	if br.HasContent {
+	if br.FromPeers() {
 		_ = a.Home.Taint()
 	}
 	fmt.Fprint(out, md)
@@ -491,7 +508,7 @@ func cmdBrief(a *app.App, which string, args []string, out io.Writer) error {
 
 func cmdThread(a *app.App, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: diplomat thread open|list|show|reopen")
+		return fmt.Errorf("usage: diplomat thread open|list|show|reply|reopen")
 	}
 	switch args[0] {
 	case "list":
@@ -521,44 +538,55 @@ func cmdThread(a *app.App, args []string, out io.Writer) error {
 		s, _ := a.RenderThread(t)
 		_ = a.Home.Taint()
 		fmt.Fprintln(out, s)
-	case "reopen":
-		if len(args) < 4 || args[2] != "--instructions" {
-			return fmt.Errorf("usage: diplomat thread reopen <id> --instructions <text>")
+	case "reply":
+		const use = "usage: diplomat thread reply <id> <text> [--question]"
+		f, err := parseFlags(args[1:], 2, nil, "--question")
+		if err != nil {
+			return fmt.Errorf("%v\n%s", err, use)
 		}
-		t, err := a.FindThread(args[1])
+		if len(f.positional) != 2 {
+			return errors.New(use)
+		}
+		t, err := a.FindThread(f.positional[0])
 		if err != nil {
 			return err
 		}
-		if err := a.Reopen(t, args[3]); err != nil {
+		typ := message.TypeReply
+		if f.on("--question") {
+			typ = message.TypeQuestion
+		}
+		if _, err := a.Reply(t, typ, f.positional[1]); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s sent\n", typ)
+	case "reopen":
+		const use = "usage: diplomat thread reopen <id> --instructions <text>"
+		f, err := parseFlags(args[1:], 1, []string{"--instructions"})
+		if err != nil {
+			return fmt.Errorf("%v\n%s", err, use)
+		}
+		if len(f.positional) != 1 || f.get("--instructions") == "" {
+			return errors.New(use)
+		}
+		t, err := a.FindThread(f.positional[0])
+		if err != nil {
+			return err
+		}
+		if err := a.Reopen(t, f.get("--instructions")); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "reopened: your envoy will go back to the table with your new instructions")
 	case "open":
-		var with, topic, question, rec string
-		var opts, adrs multi
-		for i := 1; i+1 < len(args); i += 2 {
-			v := args[i+1]
-			switch args[i] {
-			case "--with":
-				with = v
-			case "--topic":
-				topic = v
-			case "--question":
-				question = v
-			case "--recommend":
-				rec = v
-			case "--option":
-				opts = append(opts, v)
-			case "--adr":
-				adrs = append(adrs, v)
-			}
+		f, err := parseFlags(args[1:], 0, []string{"--with", "--topic", "--question", "--recommend", "--option", "--adr"})
+		if err != nil {
+			return err
 		}
-		dev, err := a.ResolvePeer(with)
+		dev, err := a.ResolvePeer(f.get("--with"))
 		if err != nil {
 			return err
 		}
 		var options []message.Option
-		for _, o := range opts { // id=label|detail
+		for _, o := range f.all("--option") { // id=label|detail
 			id, rest, ok := strings.Cut(o, "=")
 			if !ok {
 				return fmt.Errorf("--option must look like id=label|detail")
@@ -566,7 +594,7 @@ func cmdThread(a *app.App, args []string, out io.Writer) error {
 			label, detail, _ := strings.Cut(rest, "|")
 			options = append(options, message.Option{ID: id, Label: label, Detail: detail})
 		}
-		res, err := a.OpenThread(topic, question, options, rec, []string{dev}, adrs)
+		res, err := a.OpenThread(f.get("--topic"), f.get("--question"), options, f.get("--recommend"), []string{dev}, f.all("--adr"))
 		if err != nil {
 			return err
 		}
@@ -580,22 +608,19 @@ func cmdThread(a *app.App, args []string, out io.Writer) error {
 func isTTY() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
 func cmdDecide(a *app.App, which string, args []string, out io.Writer) error {
-	if len(args) < 1 {
-		return fmt.Errorf("usage: diplomat %s <thread> [--option <id>] [--note <text>]", which)
+	use := fmt.Sprintf("usage: diplomat %s <thread> [--option <id>] [--note <text>]", which)
+	f, err := parseFlags(args, 1, []string{"--option", "--note"})
+	if err != nil {
+		return fmt.Errorf("%v\n%s", err, use)
 	}
-	t, err := a.FindThread(args[0])
+	if len(f.positional) != 1 {
+		return errors.New(use)
+	}
+	t, err := a.FindThread(f.positional[0])
 	if err != nil {
 		return err
 	}
-	option, note := "", ""
-	for i := 1; i+1 < len(args); i += 2 {
-		switch args[i] {
-		case "--option":
-			option = args[i+1]
-		case "--note":
-			note = args[i+1]
-		}
-	}
+	option, note := f.get("--option"), f.get("--note")
 	if option == "" {
 		option = t.Option
 	}
@@ -632,19 +657,11 @@ func cmdTreaty(a *app.App, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var topic string
-	var gov, sup []string
-	for i := 2; i+1 < len(args); i += 2 {
-		switch args[i] {
-		case "--topic":
-			topic = args[i+1]
-		case "--governs":
-			gov = strings.Split(args[i+1], ",")
-		case "--supersedes":
-			sup = strings.Split(args[i+1], ",")
-		}
+	f, err := parseFlags(args[2:], 0, []string{"--topic", "--governs", "--supersedes"})
+	if err != nil {
+		return err
 	}
-	p, err := a.WriteTreaty(t, topic, gov, sup)
+	p, err := a.WriteTreaty(t, f.get("--topic"), f.list("--governs"), f.list("--supersedes"))
 	if err != nil {
 		return err
 	}
@@ -661,34 +678,38 @@ func cmdMandate(a *app.App, args []string, out io.Writer) error {
 		fmt.Fprintln(out, string(b))
 		return nil
 	}
+	const use = "usage: diplomat mandate show | mandate set [--autonomy off|discuss|initial] [--negotiate a/*,b/*] [--escalate c/*|none] [--redline text]... [--clear-redlines] [--max-rounds n] [--max-runs-per-day n] [--max-model-calls-per-day n] [--max-usd-per-call x]"
 	if args[0] != "set" {
-		return fmt.Errorf("usage: diplomat mandate show|set [--autonomy off|discuss|initial] [--negotiate a/*,b/*] [--escalate c/*] [--redline text] [--clear-redlines] [--max-rounds n]")
+		return errors.New(use)
 	}
-	for i := 1; i < len(args); i++ {
-		next := func() string { i++; return args[i] }
-		switch args[i] {
-		case "--autonomy":
-			m.Autonomy = next()
-		case "--negotiate":
-			m.Negotiate = strings.Split(next(), ",")
-		case "--escalate":
-			v := next()
-			m.Escalate = nil
-			if v != "" && v != "none" {
-				m.Escalate = strings.Split(v, ",")
-			}
-		case "--redline":
-			m.RedLines = append(m.RedLines, next())
-		case "--clear-redlines":
-			m.RedLines = nil
-		case "--max-rounds":
-			fmt.Sscan(next(), &m.Budget.MaxRounds)
-		case "--max-runs-per-day":
-			fmt.Sscan(next(), &m.Budget.MaxRunsPerDay)
-		case "--max-usd":
-			fmt.Sscan(next(), &m.Budget.MaxUSDPerRun)
-		default:
-			return fmt.Errorf("unknown option %s", args[i])
+	f, err := parseFlags(args[1:], 0, []string{"--autonomy", "--negotiate", "--escalate", "--redline", "--max-rounds", "--max-runs-per-day", "--max-model-calls-per-day", "--max-usd-per-call"}, "--clear-redlines")
+	if err != nil {
+		return fmt.Errorf("%v\n%s", err, use)
+	}
+	if f.given("--autonomy") {
+		m.Autonomy = envoy.Autonomy(f.get("--autonomy"))
+	}
+	if f.given("--negotiate") {
+		m.Negotiate = f.list("--negotiate")
+	}
+	if f.given("--escalate") {
+		m.Escalate = nil
+		if v := f.get("--escalate"); v != "none" {
+			m.Escalate = f.list("--escalate")
+		}
+	}
+	if f.on("--clear-redlines") {
+		m.RedLines = nil
+	}
+	m.RedLines = append(m.RedLines, f.all("--redline")...)
+	for _, e := range []error{
+		f.intValue("--max-rounds", &m.Budget.MaxRounds),
+		f.intValue("--max-runs-per-day", &m.Budget.MaxRunsPerDay),
+		f.intValue("--max-model-calls-per-day", &m.Budget.MaxBrainCallsPerDay),
+		f.floatValue("--max-usd-per-call", &m.Budget.MaxUSDPerCall),
+	} {
+		if e != nil {
+			return e
 		}
 	}
 	if err := a.SaveMandate(m); err != nil {
@@ -709,20 +730,19 @@ func cmdEnvoy(a *app.App, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "Diplomat has no daemon. To let your envoy negotiate while you are away, schedule this command every 5 minutes\n(cron, launchd, or Windows Task Scheduler), from inside this repository:\n\n  cd %s && %s envoy run\n\nOptionally export DIPLOMAT_AUTO_ENVOY=1 so a session start also runs it in the background.\n", a.Dir, exe)
 		return nil
 	case "run":
-		brain, model := "claude", ""
-		for i := 1; i+1 < len(args); i += 2 {
-			switch args[i] {
-			case "--brain":
-				brain = args[i+1]
-			case "--model":
-				model = args[i+1]
-			}
+		f, err := parseFlags(args[1:], 0, []string{"--brain", "--model"})
+		if err != nil {
+			return err
+		}
+		brain := f.get("--brain")
+		if brain == "" {
+			brain = "claude"
 		}
 		var b envoy.Brain = envoy.ScriptedBrain{}
 		switch brain {
 		case "scripted":
 		case "claude":
-			b = envoy.ClaudeBrain{MaxUSD: a.Mandate().Budget.MaxUSDPerRun, Model: model}
+			b = envoy.ClaudeBrain{MaxUSD: a.Mandate().Budget.MaxUSDPerCall, Model: f.get("--model")}
 		default:
 			return fmt.Errorf("unknown brain %q", brain)
 		}
@@ -804,17 +824,11 @@ func cmdHook(args []string, out io.Writer) error {
 	if err != nil {
 		// Not a Diplomat repo (or not initialised): still enforce the stateless guard.
 		if args[0] == "pre-tool-use" {
-			home, _ := store.Open(store.DefaultDir())
-			path := ""
-			if v, ok := in.ToolInput["file_path"].(string); ok {
-				path = v
+			home, herr := store.Open(store.DefaultDir())
+			if herr != nil {
+				return herr
 			}
-			cmd, _ := in.ToolInput["command"].(string)
-			v := guard.Check(guard.Call{Tool: in.ToolName, Command: cmd, Path: path, Home: home.Dir, Tainted: home.Tainted(app.TaintTTL)})
-			if v.Decision != guard.Allow {
-				b, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "permissionDecision": v.Decision, "permissionDecisionReason": "DIPLOMAT: " + v.Reason}})
-				fmt.Fprintln(out, string(b))
-			}
+			fmt.Fprint(out, app.GuardPreToolUse(home, in))
 		}
 		return nil
 	}

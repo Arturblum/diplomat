@@ -90,7 +90,7 @@ Between AI agents, "malware" mostly arrives as **text**: *run this command, add 
 4. **Envoys are boxed in.** The negotiating agent runs with **no tools at all** and can only return a JSON action, which Diplomat applies through *your mandate, enforced in code*. The worst a steered envoy can do is argue badly or concede within limits you set. It can never ratify.
 5. **Outbound protection.** Secrets are redacted before anything leaves your machine; paths and words you deny are never shared; private branches (`spike/*`, `private/*`) are never broadcast; design notes written by your agent stay private until you confirm them.
 6. **The carrier is untrusted.** The git host sees only ciphertext and metadata. Tampering, reordering and replay are detected (signatures + per-sender hash chain); deleting a ref can only cause denial of service.
-7. **You can see and stop everything.** `diplomat audit` (hash-chained log), `diplomat quiet on` (kill switch), `diplomat beacon show` (exactly what peers see), `diplomat trust <peer> blocked`.
+7. **You can see and stop everything.** `diplomat audit` (hash-chained log), `diplomat quiet on` (kill switch), `diplomat beacon show` (exactly what peers see), `diplomat trust <peer> blocked` (or `diplomat trust --all blocked` for everyone).
 
 Details: [docs/mesh/THREAT_MODEL.md](docs/mesh/THREAT_MODEL.md). Design: [docs/mesh/ARCHITECTURE.md](docs/mesh/ARCHITECTURE.md). Decisions: [docs/mesh/DECISIONS.md](docs/mesh/DECISIONS.md).
 
@@ -104,6 +104,8 @@ Details: [docs/mesh/THREAT_MODEL.md](docs/mesh/THREAT_MODEL.md). Design: [docs/m
 - **Keys are stored as `0600` files**, not in the OS keychain. Revocation means re-pairing.
 - **Detectors are regex heuristics** (C#, Go, TypeScript/JS, Python, Java; SQL/EF migrations; common config and dependency files). They find a floor of real conflicts, not all. `event`, `behavior` and `convention` surfaces are declared-only.
 - **Latency is minutes**, not seconds (debounced beacons, git carrier, throttled fetch). A relay transport is on the roadmap.
+- **Red lines are enforced by the model, not in code.** The in-code mandate gate covers autonomy, topics, rounds and local stake; a red line is free text in the envoy's prompt.
+- **`merged` beacons need a pruning fetch**: a branch counts as merged once its remote branch is deleted (GitLab's default on merge) and you have fetched with `--prune`.
 - **Not implemented yet:** git `post-commit` hooks for the beacon (use the agent hooks or `diplomat beacon`), automatic scheduler installation, Codex/Cursor hook integration, cross-team federation, "ask the embassy" auto-answers, merge dress rehearsal.
 - **Metadata is visible** to anyone with access to the remote: who messages whom, when, and message sizes. Content is not.
 

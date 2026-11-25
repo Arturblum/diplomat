@@ -106,7 +106,7 @@ func Build(me string, inbox []store.Record, sent []store.Sent, names map[string]
 	for _, s := range sent {
 		all = append(all, Entry{ID: s.ID, From: me, FromName: names[me], TS: s.TS, Mine: true, Msg: s.Msg})
 	}
-	sort.SliceStable(all, func(i, j int) bool { return all[i].TS < all[j].TS })
+	sort.SliceStable(all, func(i, j int) bool { return message.TSLess(all[i].TS, all[j].TS) })
 
 	out := map[string]*Thread{}
 	for _, e := range all { // proposals open threads
@@ -283,7 +283,7 @@ func Sorted(m map[string]*Thread) []*Thread {
 	for _, t := range m {
 		ts = append(ts, t)
 	}
-	sort.Slice(ts, func(i, j int) bool { return ts[i].Last().TS > ts[j].Last().TS })
+	sort.Slice(ts, func(i, j int) bool { return message.TSLess(ts[j].Last().TS, ts[i].Last().TS) })
 	return ts
 }
 

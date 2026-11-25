@@ -199,7 +199,7 @@ func TestMandateForcesEscalation(t *testing.T) {
 }
 
 func TestAutonomyOffAndDiscussNeverInitial(t *testing.T) {
-	for _, autonomy := range []string{"off", "discuss"} {
+	for _, autonomy := range []envoy.Autonomy{envoy.AutonomyOff, envoy.AutonomyDiscuss} {
 		m := negotiable()
 		m.Autonomy = autonomy
 		w, a, b := setup(t, m)
@@ -342,6 +342,20 @@ func TestClaudeBrainIsolationFlags(t *testing.T) {
 		if strings.Contains(args, mustNot) {
 			t.Errorf("claude envoy command line must not contain %q", mustNot)
 		}
+	}
+}
+
+// THREAT_MODEL §6.8: an adapter whose CLI does not document every isolation flag refuses to run.
+func TestClaudeBrainVerifyHelp(t *testing.T) {
+	args := envoy.ClaudeBrain{MaxUSD: 0.25, Model: "haiku"}.Args()
+	full := "Usage: claude [options]\n  -p, --print  print\n  --output-format <f>\n  --tools <tools...>\n  --strict-mcp-config\n" +
+		"  --disable-slash-commands\n  --no-session-persistence\n  --json-schema <s>\n  --system-prompt <p>\n  --max-budget-usd <n>\n  --model <m>\n"
+	if err := envoy.VerifyHelp(full, args); err != nil {
+		t.Fatalf("a CLI with every flag must verify: %v", err)
+	}
+	dropped := strings.Replace(full, "--strict-mcp-config", "--strict-mcp", 1)
+	if err := envoy.VerifyHelp(dropped, args); err == nil || !strings.Contains(err.Error(), "--strict-mcp-config") {
+		t.Fatalf("a CLI without --strict-mcp-config must refuse: %v", err)
 	}
 }
 

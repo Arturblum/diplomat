@@ -13,6 +13,7 @@ import (
 	"github.com/Arturblum/agent-diplomat/internal/mcpserver"
 	"github.com/Arturblum/agent-diplomat/internal/message"
 	"github.com/Arturblum/agent-diplomat/internal/testkit"
+	"github.com/Arturblum/agent-diplomat/internal/threads"
 )
 
 const adr0003 = "---\nid: ADR-0003\ntitle: Money is stored as decimal\nstatus: accepted\ntopics: [persistence/money]\n---\n# ADR-0003\n"
@@ -129,14 +130,15 @@ func TestBeaconIsIdentifiersOnlyAndDebounced(t *testing.T) {
 	arthur := mk(w, w.A)
 	testkit.Git(t, w.A.Dir, "checkout", "-b", "feat/x")
 	testkit.Write(t, w.A.Dir, "src/Orders/OrderService.cs", strings.Replace(seed["src/Orders/OrderService.cs"], "Refund(orderId);", "Refund(orderId); // TOPSECRET-BODY-TEXT", 1))
-	testkit.Write(t, w.A.Dir, "deploy/secrets/prod.yml", "db: hunter2\n")
+	dbPass := "hun" + "ter2" // built at runtime: no secret-shaped literal in the repo (CLAUDE.md)
+	testkit.Write(t, w.A.Dir, "deploy/secrets/prod.yml", "db: "+dbPass+"\n")
 	testkit.Write(t, w.A.Dir, "config/.env", "A=1\n")
 	m, err := arthur.BeaconPreview()
 	if err != nil {
 		t.Fatal(err)
 	}
 	blob, _ := json.Marshal(m)
-	for _, bad := range []string{"TOPSECRET-BODY-TEXT", "hunter2", "secrets/prod.yml", ".env"} {
+	for _, bad := range []string{"TOPSECRET-BODY-TEXT", dbPass, "secrets/prod.yml", ".env"} {
 		if strings.Contains(string(blob), bad) {
 			t.Fatalf("beacon leaks %q: %s", bad, blob)
 		}
@@ -202,6 +204,14 @@ func TestHooks(t *testing.T) {
 	}
 	if o := hook(t, arthur, "pre", "Bash", map[string]any{"command": "cat " + arthur.Home.Dir + "/identity.json"}); o == nil || o["permissionDecision"] != "deny" {
 		t.Fatalf("reading the identity file was not denied: %v", o)
+	}
+	// NotebookEdit into the Diplomat home is denied like Edit, inside and outside a Diplomat repo
+	nb := map[string]any{"notebook_path": arthur.Home.Dir + "/x.ipynb"}
+	if o := hook(t, arthur, "pre", "NotebookEdit", nb); o == nil || o["permissionDecision"] != "deny" {
+		t.Fatalf("NotebookEdit into the home was not denied: %v", o)
+	}
+	if out := app.GuardPreToolUse(arthur.Home, app.HookInput{ToolName: "NotebookEdit", ToolInput: nb}); !strings.Contains(out, `"deny"`) {
+		t.Fatalf("the stateless guard missed notebook_path: %s", out)
 	}
 	// untainted: a normal command passes silently
 	if o := hook(t, arthur, "pre", "Bash", map[string]any{"command": "go test ./..."}); o != nil {
@@ -309,5 +319,28 @@ func TestMCPToolSurface(t *testing.T) {
 	}
 	if !arthur.Home.Tainted(app.TaintTTL) {
 		t.Fatal("inbox did not taint the session")
+	}
+	// thread_reply: discussion only, delivered to the other party, fenced on their side
+	opts := []message.Option{{ID: "decimal", Label: "decimal"}, {ID: "minor", Label: "minor units"}}
+	if _, err := arthur.OpenThread("persistence/money", "How do we store money?", opts, "minor", []string{dana.Dev.Card.DeviceID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	for tid := range arthur.Threads() {
+		id = tid
+	}
+	if out := call("thread_reply", map[string]any{"id": id[:12], "text": "Which services read the amount column?", "question": true}); !strings.Contains(out, "question sent") {
+		t.Fatalf("thread_reply failed: %s", out)
+	}
+	dana.Sync()
+	th, err := dana.FindThread(id[:12])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := th.Last(); last.Msg.Type != message.TypeQuestion || th.State == threads.Initialed || th.State == threads.Ratified {
+		t.Fatalf("the question did not arrive as discussion: %+v state=%s", last.Msg, th.State)
+	}
+	if shown, _ := dana.RenderThread(th); !strings.Contains(shown, "⟦UNTRUSTED PEER CONTENT ") || !strings.Contains(shown, "Which services read") {
+		t.Fatalf("the reply is not fenced for the receiver:\n%s", shown)
 	}
 }

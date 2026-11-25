@@ -102,7 +102,7 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Context:** D-018 proposed an envoy MCP profile (`position_post`, `accord_initial`, `escalate`).
 - **Decision:** The Claude brain runs headless with `--tools ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--no-session-persistence` and a JSON schema, in an empty temp directory, and returns one action object. `ParseAction` rejects unknown kinds and unknown fields. The engine applies the action through the mandate gate, verifies cited ADR ids and spec paths, and sends via the normal outbound pipeline. A unit test pins the isolation flags.
 - **Why:** If the model has no tools, even a fully steered model can only produce text that Diplomat parses; there is no tool surface to review. The gate lives in Go, not in a prompt.
-- **Not verified:** a live run of the Claude brain (costs money; not run). Flags were checked against `claude --help` (v2.1.283).
+- **Verification:** a live run of the Claude brain passed once (`DIPLOMAT_LIVE=1`, see STATE). Since D-025 the adapter checks `claude --help` for every flag it passes before each run and refuses to run otherwise.
 
 ## D-020 Threads are ordered by local receive time
 - **Decision:** Inbox records store `Seen` (our clock) and threads sort by it; peer timestamps are informational only.
@@ -125,3 +125,14 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Evidence (2026-11-25):** on a private throwaway gitlab.com project (deleted afterwards), `diplomat doctor` pushed and deleted `refs/diplomat/doctor/*`; two identities paired and exchanged a presence beacon (force-updated ref) and an intent via `refs/diplomat/pouch/*` and `refs/diplomat/presence/*`; Dana received both, fenced; the fallback prefix `refs/heads/diplomat` also passed `doctor`. The refs did not appear as branches.
 - **Decision:** keep `refs/diplomat/*` as the default. The branch-namespace fallback stays as the documented escape hatch.
 - **Still unverified:** self-managed GitLab, push rules (signed commits, author email, secret detection), protected refs.
+
+## D-025 Code review fixes (standards and spec)
+- **Context:** a two-axis review of `mesh/mvp` against `main` (repo standards, and the brief plus design docs).
+- **Decision:**
+  - Timestamps are compared as times (`message.TSLess`), never as strings: RFC3339Nano drops trailing zeros, so string order could put an accord before the concession it follows and lose the initial.
+  - The CLI parses flags strictly (`cmd/diplomat/flags.go`): unknown flags, missing values and stray arguments are errors, so `ratify T --optoin b` can't fall back to the default option.
+  - The PreToolUse guard is one function (`app.GuardPreToolUse`), also used outside a Diplomat repo, so NotebookEdit is denied the same everywhere.
+  - The Claude adapter is verified before each run (THREAT_MODEL §6.8).
+  - Built what the spec asked for and the code lacked: the `thread_reply` MCP tool and `diplomat thread reply`, `trust --all`, intent expiry, breaking drift that interrupts, `state: merged` beacons, and the unrecorded-decision prompt. Deviations are listed in ARCHITECTURE §14.
+  - Mandate budget: `maxUsdPerRun` was really a per-call cap and is now `maxUsdPerCall`. A stored mandate with the old key falls back to the default of $0.50. All budget fields can be set from the CLI.
+- **Why:** these were correctness bugs or claims in the docs that the code did not meet.

@@ -3,14 +3,15 @@
 **Brief:** `AGENT_MESH_BRIEF.md` (repo root). **Branch:** `mesh/mvp` (nothing pushed). **REVIEW_GATE:** on, passed ("continue" received).
 
 ## Current phase
-**Phase 5 — verify & hand off.** Phases 1–4 are done. The independent security review is done and its findings are fixed (`SECURITY_REVIEW.md`); a first live Claude envoy run passed.
+**Phase 5 — verify & hand off.** Phases 1–4 are done. The independent security review is done and its findings are fixed (`SECURITY_REVIEW.md`); a first live Claude envoy run passed. A two-axis code review (standards + spec) is done and its findings are fixed (D-025).
 
 ## Done
-- Phases 1–3: `RESEARCH.md`, `IDEAS.md`, `PRODUCT.md`, `ARCHITECTURE.md` (§14 lists deviations as built), `THREAT_MODEL.md`, `DECISIONS.md` D-001…D-022.
+- Phases 1–3: `RESEARCH.md`, `IDEAS.md`, `PRODUCT.md`, `ARCHITECTURE.md` (§14 lists deviations as built), `THREAT_MODEL.md`, `DECISIONS.md` D-001…D-025.
 - Phase 4 (Go, single static binary, cross-compiles to windows/linux/darwin):
   - `internal/identity`, `envelope` (age + Ed25519, hash chain), `pouch` (git refs transport, presence ref), `inbound` (pure quarantined pipeline), `outbound` (+ `secrets`, `policy`), `syncer`, `store`.
-  - `surfaces` (detectors, breaking/additive/internal), `design` (ADR index, ranked conflicts), `threads` (initial→ratify), `treaty`, `envoy` (mandate gate, scripted + Claude no-tools brains), `brief`, `guard`, `app`, `mcpserver` (8 pinned tools), `cmd/diplomat` (CLI/hooks/MCP).
+  - `surfaces` (detectors, breaking/additive/internal), `design` (ADR index, ranked conflicts), `threads` (initial→ratify), `treaty`, `envoy` (mandate gate, scripted + Claude no-tools brains), `brief`, `guard`, `app`, `mcpserver` (9 pinned tools, incl. `thread_reply`), `cmd/diplomat` (CLI/hooks/MCP).
   - Tests: `go test ./...` all green, including the red-team corpus (`testdata/redteam/cases.json`, 39 cases, mutation-checked), the import-purity test, and `cmd/diplomat/demo_test.go` which runs `scripts/demo.sh` (both scenarios end to end with the real binary).
+- Code review 2026-11-25 (D-025): timestamp ordering, strict CLI flags, shared PreToolUse guard, adapter verification, `thread reply`, `trust --all`, intent expiry, breaking drift, `merged` beacons, unrecorded-decision prompt.
 - Repo secret guard (D-015) active and tested; `README.md` written (setup, trust, security model, known limitations).
 
 ## Next 3 steps

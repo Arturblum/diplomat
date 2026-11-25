@@ -2,7 +2,8 @@
 //
 // The tool surface is deliberately narrow (THREAT_MODEL §4.1): an agent can read its brief, read
 // fenced peer content, record ITS OWN developer's design choices (unconfirmed until the human
-// approves), publish an intent, open a negotiation thread and ask for the forecast. There is no tool
+// approves), publish an intent, open a negotiation thread, ask or answer a question in one, and ask
+// for the forecast. There is no tool
 // for pairing, trust, ratification, policy, mandate, quiet mode, running commands, writing repo
 // files or fetching URLs. Anything returning peer content marks the session tainted.
 package mcpserver
@@ -20,7 +21,7 @@ import (
 
 // ToolNames lists every tool this server registers. A test pins this list: adding a tool is a
 // security-relevant change that must be reviewed against the threat model.
-var ToolNames = []string{"brief", "inbox", "thread_list", "thread_show", "forecast", "intent_publish", "design_record", "thread_open"}
+var ToolNames = []string{"brief", "inbox", "thread_list", "thread_show", "forecast", "intent_publish", "design_record", "thread_open", "thread_reply"}
 
 func text(s string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
@@ -73,6 +74,12 @@ type openArgs struct {
 	ADRs        []string    `json:"adrs,omitempty"`
 }
 
+type replyArgs struct {
+	ID       string `json:"id" jsonschema:"thread id or an unambiguous prefix of at least 6 characters"`
+	Text     string `json:"text" jsonschema:"your message to the other side, plain text; it is redacted and capped like every message"`
+	Question bool   `json:"question,omitempty" jsonschema:"true to ask a question, false to reply"`
+}
+
 // New builds the MCP server for an app context.
 func New(a *app.App) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "diplomat", Version: "0.1.0"}, nil)
@@ -88,7 +95,7 @@ func New(a *app.App) *mcp.Server {
 			if err != nil {
 				return fail(err)
 			}
-			if br.HasContent {
+			if br.FromPeers() {
 				surfaced()
 			}
 			return text(message.Preamble + "\n\n" + md), nil, nil
@@ -139,7 +146,7 @@ func New(a *app.App) *mcp.Server {
 			if err != nil {
 				return fail(err)
 			}
-			if br.HasContent {
+			if br.FromPeers() {
 				surfaced()
 			}
 			return text(message.Preamble + "\n\n" + md), nil, nil
@@ -183,6 +190,22 @@ func New(a *app.App) *mcp.Server {
 				return fail(err)
 			}
 			return text(fmt.Sprintf("Thread opened: %.12s. The envoys will negotiate; your developer ratifies.%s", res.ID, pushNote(res.PushError))), nil, nil
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "thread_reply", Description: "Ask a question in, or reply to, a negotiation thread. It is discussion only: it can never initial, ratify or reject anything."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in replyArgs) (*mcp.CallToolResult, any, error) {
+			t, err := a.FindThread(in.ID)
+			if err != nil {
+				return fail(err)
+			}
+			typ := message.TypeReply
+			if in.Question {
+				typ = message.TypeQuestion
+			}
+			res, err := a.Reply(t, typ, in.Text)
+			if err != nil {
+				return fail(err)
+			}
+			return text(fmt.Sprintf("%s sent in thread %.12s.%s", typ, t.ID, pushNote(res.PushError))), nil, nil
 		})
 	return s
 }

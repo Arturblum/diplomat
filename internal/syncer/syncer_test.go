@@ -131,9 +131,10 @@ func TestOutboundRedactsSecretsAndHonoursPolicy(t *testing.T) {
 	awsKey := "AKI" + "A" + strings.Repeat("Q", 16)
 	ghTok := "gh" + "p_" + strings.Repeat("a1B2", 9)
 	pem := "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Repeat("MIIE", 20) + "\n-----END " + "PRIVATE KEY-----"
+	pwLine := "pass" + "word = " + strings.Repeat("hunter2", 2)
 	m := testkit.Msg(message.TypeFYI)
 	m.Subject = "config help"
-	m.Body = "my key is " + awsKey + " and token " + ghTok + "\n" + pem + "\npassword = hunter2hunter2"
+	m.Body = "my key is " + awsKey + " and token " + ghTok + "\n" + pem + "\n" + pwLine
 	m.Refs = []message.Ref{{Kind: "path", Value: "src/Orders/Service.cs"}, {Kind: "path", Value: "config/.env"}, {Kind: "path", Value: "deploy/secrets/prod.yml"}}
 	res, err := a.Sender.Send(m)
 	if err != nil {
@@ -148,7 +149,7 @@ func TestOutboundRedactsSecretsAndHonoursPolicy(t *testing.T) {
 		t.Fatalf("inbox: %d", len(in))
 	}
 	got := in[0].Msg
-	for _, leak := range []string{awsKey, ghTok, "hunter2hunter2", "MIIEMIIE"} {
+	for _, leak := range []string{awsKey, ghTok, strings.Repeat("hunter2", 2), "MIIEMIIE"} {
 		if strings.Contains(got.Body, leak) {
 			t.Fatalf("secret leaked to peer: %q", leak)
 		}

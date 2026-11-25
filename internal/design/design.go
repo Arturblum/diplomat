@@ -153,6 +153,18 @@ func (a ADR) MatchesTopic(topic string) bool {
 	return false
 }
 
+// itemsGovern reports whether any of the design items declares that it governs surface s.
+func itemsGovern(items []message.DesignItem, s message.Surface) bool {
+	for _, it := range items {
+		for _, g := range it.Governs {
+			if policy.Glob(g).MatchString(s.Kind+":"+s.Key) || policy.Glob(g).MatchString(s.Key) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (a ADR) governsSurface(s message.Surface) bool {
 	if a.Status != "accepted" {
 		return false
@@ -175,7 +187,12 @@ const (
 	ClassDrift          = "drift"
 	ClassAdditive       = "additive"
 	ClassOverlap        = "overlap"
+	ClassUnrecorded     = "unrecorded-decision"
 )
+
+// decisionKinds are surface kinds whose addition is architecture-significant (ARCHITECTURE §7.2):
+// a new dependency, table or migration, or infrastructure resource.
+var decisionKinds = map[string]bool{"dependency": true, "schema": true, "infra": true}
 
 // Levels.
 const (
@@ -375,9 +392,30 @@ func Forecast(me Mine, peers []Peer, adrs []ADR) []Conflict {
 				}
 			}
 			if !declared {
-				add(Conflict{Class: ClassDrift, Level: Brief, Score: 40, ADR: a.ID, Surface: &me.Surfaces[i],
+				level, score := Brief, 40 // ARCHITECTURE §7.4 row 3: brief, or interrupt if breaking
+				if s.Sig == "breaking" {
+					level, score = Interrupt, 70
+				}
+				add(Conflict{Class: ClassDrift, Level: level, Score: score, ADR: a.ID, Surface: &me.Surfaces[i],
 					Summary: fmt.Sprintf("Your change to %s:%s is inside the area governed by %s", s.Kind, s.Key, a.ID)})
 			}
+		}
+	}
+
+	// 5. unrecorded decisions: an architecture-significant addition no design item or ADR covers.
+	// The agent asks its developer whether to record or announce it (ARCHITECTURE §7.2).
+	for i := range me.Surfaces {
+		s := me.Surfaces[i]
+		if !decisionKinds[s.Kind] || s.Change != "add" || itemsGovern(me.Items, s) {
+			continue
+		}
+		governed := false
+		for _, a := range adrs {
+			governed = governed || a.governsSurface(s)
+		}
+		if !governed {
+			add(Conflict{Class: ClassUnrecorded, Level: Brief, Score: 25, Surface: &me.Surfaces[i],
+				Summary: fmt.Sprintf("New %s %s looks like a design decision with no design item. Ask your developer: record it (`diplomat design record`) or announce it (`diplomat intent`)?", s.Kind, s.Key)})
 		}
 	}
 
