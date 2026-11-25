@@ -663,7 +663,7 @@ function sprW(n){return SPR[n][0].length;}
 
 /* Text: drawn with a real font on a canvas that is K times the scene size, so it stays readable.
    Sprites still use whole logical pixels (each one is a K x K block), so the art stays crisp. */
-var K=4, FONT='600 6px "Pixelify Sans","Trebuchet MS","Verdana",sans-serif';
+var K=4, FONT='600 6px "IBM Plex Sans","Trebuchet MS","Verdana",sans-serif'; /* a plain sans reads best at this size; pixel fonts do not */
 var mctx=document.createElement("canvas").getContext("2d");
 function tw(s){mctx.font=FONT;return Math.ceil(mctx.measureText(String(s).toUpperCase()).width);}
 function txt(ctx,s,x,y,col,center){s=String(s).toUpperCase();ctx.font=FONT;ctx.textBaseline="top";ctx.fillStyle=col||"#fff";
