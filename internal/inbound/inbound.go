@@ -51,7 +51,14 @@ func (p *Pipeline) now() time.Time {
 }
 
 func (p *Pipeline) drop(from, reason string) Outcome {
-	p.Repo.Audit("drop", fmt.Sprintf("from=%s reason=%s", from, reason))
+	// A hostile peer must not be able to grow the audit log without bound: after a daily cap per
+	// sender, drops are counted but written once as "suppressed".
+	switch n := p.Repo.RateAdd("auditdrop:"+from, p.now()); {
+	case n <= 100:
+		p.Repo.Audit("drop", fmt.Sprintf("from=%s reason=%s", from, reason))
+	case n == 101:
+		p.Repo.Audit("drop", fmt.Sprintf("from=%s further drops from this sender are not logged individually today", from))
+	}
 	return Outcome{Status: Dropped, Reason: reason}
 }
 

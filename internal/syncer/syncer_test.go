@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Arturblum/agent-diplomat/internal/identity"
 	"github.com/Arturblum/agent-diplomat/internal/inbound"
 	"github.com/Arturblum/agent-diplomat/internal/message"
 	"github.com/Arturblum/agent-diplomat/internal/testkit"
@@ -200,5 +201,24 @@ func TestQuietModeStopsEverything(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(b.Home.Dir, "QUIET")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A repo insider can create refs for devices nobody paired; they must not even be downloaded.
+func TestUnpairedDevicesRefsAreNeverFetched(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+	eve, _ := identity.Generate("eve")
+	testkit.Git(t, a.Dir, "push", "origin", "HEAD:refs/diplomat/pouch/"+eve.Card.DeviceID) // any commit will do
+	if _, err := a.Sender.Send(intent("real work")); err != nil {
+		t.Fatal(err)
+	}
+	if rep := b.Sync(t); rep.Count(inbound.Delivered) != 1 {
+		t.Fatalf("paired sender's message should still arrive: %+v", rep.Outcomes)
+	}
+	refs := testkit.Git(t, b.Dir, "for-each-ref", "refs/diplomat-in/")
+	if strings.Contains(refs, eve.Card.DeviceID) || !strings.Contains(refs, a.ID.Card.DeviceID) {
+		t.Fatalf("only the paired device's refs should be mirrored locally:\n%s", refs)
 	}
 }

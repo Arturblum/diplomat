@@ -197,11 +197,38 @@ var (
 
 const maxNewPerFetch = 500
 
-// Fetch updates the local mirror of every device's refs and returns the envelopes newer than the
-// given per-device sequence numbers. Nothing from the fetched refs is ever checked out or executed.
-func (g *Git) Fetch(self string, haveSeq map[string]uint64) ([]Item, error) {
-	refspec := "+" + g.Prefix + "/*:refs/diplomat-in/*"
-	if _, err := g.run(nil, nil, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", g.Remote, refspec); err != nil {
+// Fetch updates the local mirror of the allowed devices' refs and returns the envelopes newer than
+// the given per-device sequence numbers. Nothing from the fetched refs is ever checked out or
+// executed. Only refs owned by devices in `allow` (the paired peers) are downloaded at all, so a
+// repo insider cannot make us fetch or scan unlimited data from unpaired devices.
+func (g *Git) Fetch(self string, haveSeq map[string]uint64, allow map[string]bool) ([]Item, error) {
+	ls, err := g.run(nil, nil, "ls-remote", "--refs", g.Remote, g.Prefix+"/pouch/*", g.Prefix+"/presence/*")
+	if err != nil {
+		return nil, err
+	}
+	var specs []string
+	for _, line := range strings.Split(string(ls), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || !strings.HasPrefix(f[1], g.Prefix+"/") {
+			continue
+		}
+		parts := strings.Split(strings.TrimPrefix(f[1], g.Prefix+"/"), "/") // <kind>/<id>
+		if len(parts) != 2 || (parts[0] != "pouch" && parts[0] != "presence") || !identity.ValidDeviceID(parts[1]) {
+			continue
+		}
+		if parts[1] == self || (allow != nil && !allow[parts[1]]) {
+			continue
+		}
+		specs = append(specs, "+"+f[1]+":refs/diplomat-in/"+parts[0]+"/"+parts[1])
+		if len(specs) >= 64 {
+			break
+		}
+	}
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	args := append([]string{"fetch", "--quiet", "--no-tags", "--no-recurse-submodules", g.Remote}, specs...)
+	if _, err := g.run(nil, nil, args...); err != nil {
 		return nil, err
 	}
 	out, err := g.run(nil, nil, "for-each-ref", "--format=%(refname)", "refs/diplomat-in/pouch", "refs/diplomat-in/presence")

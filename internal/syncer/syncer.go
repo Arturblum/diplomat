@@ -8,6 +8,7 @@ import (
 
 	"github.com/Arturblum/agent-diplomat/internal/identity"
 	"github.com/Arturblum/agent-diplomat/internal/inbound"
+	"github.com/Arturblum/agent-diplomat/internal/message"
 	"github.com/Arturblum/agent-diplomat/internal/pouch"
 	"github.com/Arturblum/agent-diplomat/internal/store"
 )
@@ -45,7 +46,15 @@ func Sync(dev *identity.Device, home *store.Home, repo *store.Repo, repoID strin
 	for d, c := range repo.Cursors() {
 		have[d] = c.Seq
 	}
-	items, err := g.Fetch(dev.Card.DeviceID, have)
+	allow := map[string]bool{}
+	if ps, perr := home.Peers(); perr == nil {
+		for _, p := range ps {
+			if !p.Revoked && p.Trust[repoID] >= message.TrustObserve {
+				allow[p.Card.DeviceID] = true
+			}
+		}
+	}
+	items, err := g.Fetch(dev.Card.DeviceID, have, allow)
 	if err != nil {
 		rep.FetchError = err
 		repo.Audit("sync-fetch-failed", err.Error())
