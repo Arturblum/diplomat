@@ -16,7 +16,7 @@
 ## Next 3 steps
 1. Run `diplomat doctor` on the team's real GitLab project (gitlab.com SaaS verified with a throwaway project; self-managed and push rules are not).
 2. Check the hooks inside a real Claude Code session (not done).
-3. Human actions: drop `AGENT_MESH_BRIEF.md` (contains personal context) from history before any push; optionally enable GitHub push protection; decide on pushing `mesh/mvp` / opening a PR.
+3. Human actions: optionally enable GitHub push protection; decide on pushing `mesh/mvp` / opening a PR. (Owner decided to KEEP `AGENT_MESH_BRIEF.md` in the history; note it contains personal context, so revisit if the repo becomes public.)
 
 ## Open questions (for the human; none blocking)
 - Enable GitHub push protection on `Arturblum/agent-diplomat` (server-side secret block)? Owner-only repo setting.
