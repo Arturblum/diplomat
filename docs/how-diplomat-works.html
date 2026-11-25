@@ -6,7 +6,7 @@
 <title>Diplomat Field Guide</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Pixelify+Sans:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Press+Start+2P&display=swap">
 <style>
 /* Layout: a pixel "field guide". Left rail = color-coded parts; one reading column;
    each concept has a small animated game-screen scene with a fixed night-sky ground. */
@@ -14,7 +14,7 @@
   --bg:#F5F6FF; --surface:#FFFFFF; --ink:#1B1D3A; --muted:#565B7E; --line:#D9DCF2; --code-bg:#15163A;
   --sky:#1E8CFF; --grape:#8B4DFF; --pink:#F2459F; --sun:#F5A400; --orange:#FF7A2F; --mint:#0FB98A; --lime:#5BAE00; --coral:#FF3F62;
   --part:var(--sky);
-  --f-display:"Pixelify Sans","Courier New",monospace;
+  --f-display:"Press Start 2P","Courier New",monospace; /* strict 8x8 pixel grid: every glyph distinct */
   --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
@@ -41,7 +41,7 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offse
 
 .shell{display:grid;grid-template-columns:250px minmax(0,1fr);gap:40px;max-width:1160px;margin:0 auto}
 .rail{position:sticky;top:0;height:100vh;overflow-y:auto;padding-block:28px 40px;font-size:.88rem}
-.rail .brand{font:700 1.35rem/1 var(--f-display);letter-spacing:.02em;display:flex;align-items:center;gap:10px;margin-bottom:22px;color:var(--ink);text-decoration:none}
+.rail .brand{font:400 .95rem/1 var(--f-display);display:flex;align-items:center;gap:10px;margin-bottom:22px;color:var(--ink);text-decoration:none}
 .rail .brand canvas{width:30px;height:30px;image-rendering:pixelated}
 .rail details{margin-bottom:6px}
 .rail summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:5px 0;
@@ -58,14 +58,14 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offse
 main{min-width:0;padding-block:28px 120px;max-width:780px}
 .hero{padding-block:8px 8px}
 .eyebrow{font:500 .78rem/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-h1{font:700 clamp(2.4rem,6vw,3.6rem)/1.02 var(--f-display);margin:.35em 0 .3em;text-wrap:balance;letter-spacing:.01em}
+h1{font:400 clamp(1.45rem,4.4vw,2.35rem)/1.35 var(--f-display);margin:.5em 0 .5em;text-wrap:balance}
 h1 span{color:var(--grape)}
 .lede{font-size:1.12rem;color:var(--muted);max-width:62ch;margin:0 0 1.2em}
 .part{--part:var(--sky);margin-top:72px}
 .part>header{display:flex;align-items:baseline;gap:14px;border-bottom:3px solid var(--part);padding-bottom:8px;margin-bottom:8px}
-.part>header .num{font:700 1rem/1 var(--f-display);color:var(--surface);background:var(--part);padding:6px 8px;box-shadow:3px 3px 0 var(--ink)}
-h2{font:700 1.85rem/1.1 var(--f-display);margin:0;text-wrap:balance}
-h3{font:700 1.3rem/1.2 var(--f-display);margin:44px 0 10px;text-wrap:balance;display:flex;align-items:center;gap:10px}
+.part>header .num{font:400 .8rem/1 var(--f-display);color:var(--surface);background:var(--part);padding:6px 8px;box-shadow:3px 3px 0 var(--ink)}
+h2{font:400 1.2rem/1.4 var(--f-display);margin:0;text-wrap:balance}
+h3{font:400 .92rem/1.55 var(--f-display);margin:44px 0 12px;text-wrap:balance;display:flex;align-items:center;gap:10px}
 h3::before{content:"";width:12px;height:12px;background:var(--part);flex:none;box-shadow:2px 2px 0 var(--ink)}
 p{margin:0 0 .9em;max-width:68ch}
 ul,ol{max-width:66ch;padding-left:1.3em;margin:0 0 1em}
@@ -81,10 +81,10 @@ figure.scene{margin:18px 0 22px;max-width:100%}
 figure.scene .screen{border:3px solid var(--ink);box-shadow:6px 6px 0 var(--part);background:#1B1546;line-height:0}
 figure.scene canvas{display:block;width:100%;height:auto}
 figure.scene figcaption{font:400 .86rem/1.5 var(--f-body);color:var(--muted);margin-top:12px;max-width:68ch}
-figure.scene figcaption b{font-family:var(--f-display);font-weight:700;color:var(--ink);letter-spacing:.02em;margin-right:6px}
+figure.scene figcaption b{font:400 .68rem/1 var(--f-display);color:var(--ink);margin-right:8px}
 
 .ste{border:2px solid var(--ink);background:var(--surface);padding:12px 16px 4px;margin:16px 0 20px;max-width:68ch;position:relative;box-shadow:4px 4px 0 color-mix(in srgb,var(--part) 70%,transparent)}
-.ste::before{content:"STE";position:absolute;top:-11px;left:12px;font:700 .72rem/1 var(--f-display);letter-spacing:.1em;background:var(--part);color:#fff;padding:4px 7px}
+.ste::before{content:"STE";position:absolute;top:-11px;left:12px;font:400 .6rem/1 var(--f-display);background:var(--part);color:#fff;padding:5px 7px}
 .ste p{margin:.2em 0 .6em}
 
 pre{background:var(--code-bg);color:#E7E9FF;border:2px solid var(--ink);padding:14px 16px;overflow-x:auto;font:400 .84rem/1.55 var(--f-mono);margin:14px 0 18px;max-width:100%}
@@ -114,7 +114,7 @@ p code,li code,dd code{overflow-wrap:anywhere}
 
 .steps{list-style:none;padding:0;counter-reset:s;max-width:70ch}
 .steps li{counter-increment:s;display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;margin:0 0 14px}
-.steps li::before{content:counter(s);font:700 1rem/1 var(--f-display);background:var(--part);color:#fff;display:flex;align-items:center;justify-content:center;height:30px;box-shadow:3px 3px 0 var(--ink)}
+.steps li::before{content:counter(s);font:400 .8rem/1 var(--f-display);background:var(--part);color:#fff;display:flex;align-items:center;justify-content:center;height:30px;box-shadow:3px 3px 0 var(--ink)}
 .steps li p{margin:0}
 
 dl.gloss{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:8px 18px;max-width:72ch}
@@ -143,7 +143,7 @@ dl.gloss dd{margin:0;color:var(--muted);font-size:.93rem}
 @media (max-width:520px){
   dl.gloss{grid-template-columns:minmax(0,1fr)}
   dl.gloss dd{margin-bottom:8px}
-  h2{font-size:1.5rem}
+  h2{font-size:1rem}
 }
 </style>
 </head>
