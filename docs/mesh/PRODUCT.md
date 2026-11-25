@@ -1,7 +1,7 @@
 # PRODUCT — Diplomat
 
 ## Pitch
-**Diplomat gives every developer's AI agent an embassy.** Before your agent starts coding, it publishes an *intent*: what it will touch and why. Even without a ticket or a declared intent, a lightweight *working-set beacon* keeps peers' agents current on what each developer is actually changing right now, as identifiers and never code. Diplomat compares intents and working sets across the team and forecasts collisions on any **shared surface** (code symbols, files, API routes, DB schema, config keys, dependencies, events, infra, conventions) while changing course is still cheap. When two developers' work depends on each other, their agents open a signed, asynchronous negotiation thread. They lay out what actually needs agreeing (contract, schema, naming, ownership, order) and bring the decision to both humans. Once both ratify it, it becomes a *treaty*, an ADR in the repo. Every morning, each developer gets a personal impact brief: not a changelog, but "here is what changed that touches *your* work, and here is what waits for you". Everything travels end-to-end encrypted over the team's existing GitLab repo. There are no new servers, no listening ports, and peer messages are always treated as untrusted data, never as instructions.
+**Diplomat gives every developer's AI agent an embassy.** Before your agent starts coding, it publishes an *intent*: what it will touch and why. Even without a ticket or a declared intent, a lightweight *working-set beacon* keeps peers' agents current on what each developer is actually changing right now, as identifiers and never code. Diplomat compares intents and working sets across the team and forecasts collisions on any **shared surface** (code symbols, files, API routes, DB schema, config keys, dependencies, events, infra, conventions) while changing course is still cheap. It is deliberately *not* a file-overlap alarm. Two people editing the same file is noise. What matters is a **breaking change to something you use**, two **incompatible design approaches** to the same problem, or work that contradicts a **recorded architecture decision**, and only those interrupt anyone. When two developers' work depends on each other, their agents open a signed, asynchronous negotiation thread. They lay out what actually needs agreeing (contract, schema, naming, ownership, order) and bring the decision to both humans. Once both ratify it, it becomes a *treaty*, an ADR in the repo. Every morning, each developer gets a personal impact brief: not a changelog, but "here is what changed that touches *your* work, and here is what waits for you". Everything travels end-to-end encrypted over the team's existing GitLab repo. There are no new servers, no listening ports, and peer messages are always treated as untrusted data, never as instructions.
 
 ## Benefits
 **For the team**
@@ -20,6 +20,10 @@
 - ● As **Dev A**, when I start a task my agent publishes my intent (task, plus the surfaces I'll touch: files, symbols, routes, tables, config keys, packages), so teammates' agents know what's coming.
 - ● As **Dev B**, who just started hacking without a ticket, my working-set beacon still tells paired peers *which surfaces* I'm changing (no code, filtered by my share policy) within minutes. I can see exactly what it shares and pause it.
 - ● As **Dev A**, my agent warns me when my working set touches or depends on a surface that **Dev B** is changing (declared *or* detected from B's beacon), including right before it edits that file. It offers to open a thread with B.
+- ● As **Dev A**, I'm *not* interrupted because B touched a file I touch with internal changes (bodies, private members, tests, formatting). I am interrupted when B makes a **breaking** change to something my code uses.
+- ● As **Dev A**, my agent records the design choices in my work (e.g. "money as integer minor units", topic `persistence/money`). After I confirm, they are shared, so a peer choosing differently on the same topic, or work contradicting an ADR, is flagged on **both** sides.
+- ● As **Dev A**, when my agent sees me making an architecture-significant change that no ADR covers (new dependency, module, table, external call), it asks whether to record or announce the decision.
+- ● As **Dev A**, when a conflict shows up I just say "talk to Dana's agent about it". My agent opens a structured proposal (the conflict, options, a recommendation), and Dana's agent presents it to her *with her own code's context* when she's next online.
 - ● As **Dev A**, I can open a thread to B with a structured question/proposal (the surface, options, my preferred option) that B receives asynchronously, even if B is offline.
 - ● As **Dev B**, inbound peer content is shown to me and my agent as clearly labelled untrusted data. Nothing a peer writes can make my agent run a command, edit a file or fetch a URL.
 - ● As **Dev A and Dev B**, when we both ratify a proposal, a treaty (ADR) is written into the repo with both signatures and a link to the thread.
@@ -39,7 +43,10 @@
 - Message types: `intent`, `question`, `proposal`, `reply`, `ratify`/`reject`, `fyi`. Threads; a ratified proposal becomes an ADR.
 - **Shared surfaces** with deterministic detectors for: file, symbol, HTTP route, DB schema (migrations/SQL), config key, dependency (package manifests), infra (CI/Docker/IaC paths), API spec (OpenAPI/proto). `event`, `behavior` and `convention` are declared-only in the MVP.
 - **Working-set beacon:** auto-published latest-state presence (branch + surfaces), debounced, filtered by share policy, pausable.
-- Collision forecast between my surfaces and peers' intents and beacons (overlap / depends-on), also surfaced just before the agent edits a colliding file.
+- **Change significance** (breaking / additive / internal) so internal edits never interrupt.
+- **Design items** (topic taxonomy, choice, governs, relation to ADRs) recorded by each developer's own agent; **ADR index** from `docs/decisions/` front matter; ratified treaties written with that front matter so they govern future work.
+- **Ranked conflict forecast:** design-vs-design, design-vs-ADR, drift candidates, breaking dependencies at the top; additive/overlap in the brief; internal-only suppressed. Interrupt-level items are also surfaced just before the agent edits a colliding file.
+- "Talk to their agent": a structured conflict proposal (`thread_open` prefilled with the conflict, options and a recommendation).
 - Personal impact brief: deterministic core (git changes, intents, treaties, waiting threads), filtered by relevance to my working set.
 - Security: strict schema, size/rate caps, link allowlist, no attachments, outbound secret redaction and share policy, injection quarantine, audit log, quiet mode, and the red-team test suite.
 - `scripts/demo.sh` running both scenarios on two local clones against a local bare repo standing in for GitLab.
@@ -57,5 +64,5 @@
 3. **Merge dress rehearsal** (`git merge-tree` on peers' branches) and **blast-radius preview**.
 4. **Delivery channels:** optional Slack/Teams/email *notification* of the brief (content stays E2E; only "you have a brief" leaves).
 5. **Back-from-leave and handoff dossiers**; the tech-lead radar; on-call queries.
-6. **Treaty → contract test** and the **drift sentinel**.
+6. **Treaty → contract test** and a full **drift sentinel** over merged code (the MVP flags drift candidates only in working sets).
 7. **Federation** between teams via a shared embassy repo; an optional self-hosted outbound-only relay for teams that can't use a git remote.

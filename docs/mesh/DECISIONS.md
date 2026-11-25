@@ -79,3 +79,14 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Why:** Defence in depth. Hooks prevent; the agent guard stops the most likely bypass (an agent "fixing" a blocked commit); CI detects clones where hooks were never activated. Tests build fake secrets at runtime so no allowlist hole is needed.
 - **Side effect:** the agent guard also refuses *any* shell command whose text mentions those bypass flags, even in docs or grep, so agents edit such text with file-edit tools instead.
 - **Limit:** git can't force hooks on a fresh clone, and a human can always bypass locally. Recommended: enable GitHub push protection on the remote as a server-side block.
+
+## D-016 Conflicts are ranked by meaning, not by file overlap
+- **Context:** The owner: "changing the same file doesn't mean a conflict; design choices (ADRs) matter more than code."
+- **Options:** (a) report any surface overlap; (b) an LLM inside Diplomat judges every change; (c) deterministic significance + design-level objects, with judgment left to each developer's own agent.
+- **Decision:** (c). Every surface change is classified `breaking`/`additive`/`internal`, and internal-only changes are suppressed. Conflict classes are ranked: design-vs-design, design-vs-ADR, breaking dependency (interrupt), then drift candidates, additive/overlap (brief), then internal (suppressed). Diplomat emits candidates with evidence; the local agent decides what is real. See ARCHITECTURE §7.
+- **Why:** It cuts noise without putting an LLM into the untrusted inbound path (D-007), and stays testable: the demo must show an internal-only change being ignored.
+
+## D-017 Design decisions are first-class: design items + ADR index
+- **Decision:** Each developer's agent records **design items** about its own developer's work (`topic` from a team taxonomy, `choice`, `governs`, relation to ADRs). They are shared after the developer confirms. ADRs/treaties in `docs/decisions/` carry front matter (`topics`, `governs`, `supersedes`), indexed from `origin/<default>` only. Ratified treaties are written with that front matter, so agreements govern future detection. The agent prompts for unrecorded architecture-significant decisions.
+- **Why:** The expensive conflicts are conceptual (two approaches, or silently contradicting an ADR), and they show up in no diff. The developer's own agent is the only party that understands the intent behind its developer's code, and it writes items about *its own* work, so no peer content is involved on the writing side.
+- **Trade-off:** It relies on agents and developers recording items; the "unrecorded decision" prompt and drift candidates are the safety net.
