@@ -33,7 +33,7 @@ fi
 
 if [ -n "$path" ]; then
   case "$path" in
-    */.githooks/*|*/.gitleaks.toml|*/.gitleaksignore|*/.claude/hooks/*|*/.claude/settings.json|*/.github/workflows/secret-scan.yml)
+    */.githooks/*|*/.gitleaks.toml|*/.gitleaksignore|*/.claude/hooks/*|*/.claude/settings.json|*/.claude/settings.local.json|*/.github/workflows/secret-scan.yml)
       decide ask "this edits the secret guard itself ($path). The human must approve." ;;
   esac
 fi
