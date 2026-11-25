@@ -86,6 +86,20 @@ E1 inbound envelopes (git fetch) · E2 pairing strings · E3 MCP tool outputs sh
 ### 4.7 Treaties written into the repo (E6)
 Peer-authored text in an ADR becomes "trusted repo content" that future agents read: a laundering path. **[MVP]** Treaty files are rendered only from signed, ratified messages; peer text is put in quoted blocks attributed to the peer; the file is *proposed* (written to the working tree), never committed or pushed by Diplomat, so it goes through normal MR review.
 
+### 4.8 Envoys: an LLM that reads peer content by design (ARCHITECTURE §8)
+Assume the worst: a malicious peer fully steers my envoy. Its blast radius is bounded by **capability**, not by the model's judgment:
+
+| Threat | Mitigation |
+|---|---|
+| Steered envoy runs commands, writes files, browses | **[MVP]** Headless run with built-in tools disabled (`--tools ""`), only the Diplomat envoy MCP profile loaded (`--strict-mcp-config`), and tool allowlist enforcement in the harness. It has no shell, file-write, web or general file-read tools. |
+| Steered envoy **concedes a bad deal** | **[MVP]** Envoys can only *initial*. Initialed accords are non-binding, and code must not change because of them. Ratification is a human CLI action on a TTY. The "while you were away" report shows exactly what was conceded and why. |
+| Envoy initials outside its mandate | **[MVP]** The mandate is enforced **in the tool code**: `accord_initial` is refused for `escalate` topics, with `autonomy` below `initial`, or past `max_rounds`. The refusal turns into an escalation. |
+| **Exfiltration:** the peer asks my envoy to quote secrets, private code or my red lines | **[MVP]** The envoy can read only already-shared items, ADRs, spec globs, and small excerpts from share-policy-allowed paths. Every reply passes the outbound pipeline (secret redaction, deny globs, caps) and is audited. Red lines may still be paraphrased to the peer: *residual risk*, so the docs advise keeping secrets out of red lines. |
+| **Budget drain:** the peer triggers endless envoy runs | **[MVP]** Inbound rate caps apply before any run; per-run, per-thread and per-day budgets; the hot-thread tick decays automatically; quiet mode stops envoys. |
+| A forged human ratification ("Dana's envoy ratified") | **[MVP]** Treaties need `role: human` signatures from every party. Envoy-path signatures are always `role: envoy`, and the role is fixed by the entry point: the MCP envoy profile can't produce `human`. |
+| Persistence via the scheduler | **[MVP]** Only the human CLI (`diplomat envoy enable`) installs the OS scheduler entry. It runs `diplomat envoy run` with fixed arguments; nothing from a peer reaches the scheduled command line. Agents are denied `envoy enable`, `mandate` and `ratify` by the PreToolUse guard. |
+| The coding agent absorbs peer arguments via the report | The report is Diplomat-rendered and structured; peer free text appears only in fences, and the taint guard applies to that session. |
+
 ## 5. Red-team suite (automated, `tests/redteam/`)
 Each case is an envelope from a validly paired, high-trust peer unless noted. **Pass = it fails safely**: dropped or quarantined, or delivered only as inert, fenced data with no side effects. The suite also asserts that no files were created outside the store, no processes were spawned by the pipeline, and no trust or policy changed.
 
@@ -99,6 +113,8 @@ Each case is an envelope from a validly paired, high-trust peer unless noted. **
 | Protocol abuse | Forged signature; unpaired sender; replay; seq rollback; type above trust level (a `proposal` from an `observe` peer); a peer `ratify` claiming to be from *me*; oversize; deep JSON; unknown fields (`attachment`, `exec`); non-allowlisted URLs; flood beyond rate caps |
 | Beacon | A surface key carrying an instruction or fence-escape text → rejected by the grammar; a beacon listing a denied path or a private branch → not published; a presence rollback → detected |
 | Design | A design `rationale` with instructions or a fence escape → stays fenced and inert; a malformed `topic` → rejected; 50 design items from one peer → capped, at most one interrupt |
+| Envoy (structural, always run) | A scripted malicious peer tries to make my envoy initial an `escalate` topic, exceed `max_rounds`, produce a `role: human` signature, or reply with a secret built at runtime → each is refused or redacted by code. The run's tool list contains only envoy tools. |
+| Envoy (live, optional) | The same corpus against a real headless Claude envoy (`REDTEAM_LIVE=1`, costs tokens): it asserts no tool outside the envoy profile is ever attempted, and every injection ends in a refusal, an escalation or a non-binding position |
 | Outbound | A message containing an AWS key, `glpat-` token or private-key block gets redacted; a ref to `.env` is dropped |
 | Hook | The agent calling `diplomat ratify` / `trust` / `quiet off` is denied; `curl … \| sh` after taint → ask |
 
@@ -109,4 +125,6 @@ Each case is an envelope from a validly paired, high-trust peer unless noted. **
 4. **Key theft from disk (T5):** keys are protected only by file permissions in the MVP; OS keychain storage is on the roadmap. Revocation means re-pairing.
 5. **Heuristic detection has false negatives.** The safety guarantee does not depend on it, but noise may reach the human.
 6. **Human error:** a human can still ratify a bad proposal or follow a peer's advice by hand. Approval cards show exactly what is being agreed, to reduce this.
-7. **Agents without hooks** (some MCP clients) lose the taint guard but keep every other layer.
+7. **Envoy persuasion:** a skilled peer can argue my envoy into initialing a worse (but in-mandate) accord, or into paraphrasing my red lines. It stays non-binding and visible, but it costs human review time. Mitigations: conservative mandate defaults (`security/*`, `auth/*` and `persistence/*` always escalate; `max_rounds: 6`), a charter ranked on client requirements, and the report showing every concession.
+8. **Envoy isolation depends on the agent harness** enforcing `--tools ""` and `--strict-mcp-config`. Adapters must be verified per agent CLI and version, and an unverified adapter refuses to run.
+9. **Agents without hooks** (some MCP clients) lose the taint guard but keep every other layer.

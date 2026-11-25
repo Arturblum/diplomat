@@ -38,3 +38,9 @@ Scores 1–5 (higher is better everywhere): **T** team value · **I** individual
 Why this cluster: the five highest-Σ ideas (1, 2, 18, 19, 3/4) all reinforce one loop, **intent → forecast → negotiate → ratify → brief**, and one data model (intent, thread, treaty) feeds all of them. The bold ideas (13, 14, 15, 22, 23) are natural extensions of that data model, so they go on the roadmap rather than into the MVP.
 
 See `PRODUCT.md` for pitch, stories, MVP scope and roadmap.
+
+## Added during review
+| # | Idea | Technique | T | I | E | S | U | Σ |
+|---|------|-----------|---|---|---|---|---|---|
+| 25 | **Envoy with a mandate.** A sandboxed negotiator per developer that argues while they're away, within private instructions and red lines; it *initials*, the human *ratifies*. | [analogy: ambassador's instructions; combo: Hermes narrow-toolset cron sessions] | 5 | 5 | 2 | 3 | 5 | 20 |
+| 26 | **Design items + ADR governance.** Agents record the design choices in their own developer's work; ADRs declare what they govern; conflicts are ranked by meaning, not file overlap. | [persp: architect / tech lead] | 5 | 4 | 3 | 4 | 4 | 20 |
