@@ -1,0 +1,204 @@
+package syncer_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Arturblum/agent-diplomat/internal/inbound"
+	"github.com/Arturblum/agent-diplomat/internal/message"
+	"github.com/Arturblum/agent-diplomat/internal/testkit"
+)
+
+func intent(task string) *message.Message {
+	m := testkit.Msg(message.TypeIntent)
+	m.Intent = &message.Intent{Task: task, Branch: "feat/payments", Surfaces: []message.Surface{{Kind: "symbol", Key: "IPaymentGateway.Refund", Change: "modify", Sig: "breaking", Origin: "declared"}}}
+	return m
+}
+
+// Store-and-forward over a real git remote: B is offline while A sends; B reads it later.
+func TestStoreAndForwardOverGit(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+
+	res, err := a.Sender.Send(intent("Refactor payments"))
+	if err != nil || res.PushError != nil {
+		t.Fatalf("send: %v / %v", err, res)
+	}
+	second := testkit.Msg(message.TypeFYI)
+	second.Subject, second.Body = "heads-up", "I will rename the Refund method next week."
+	if _, err := a.Sender.Send(second); err != nil {
+		t.Fatal(err)
+	}
+
+	// B was offline the whole time; syncing now delivers both, in order.
+	rep := b.Sync(t)
+	if rep.Count(inbound.Delivered) != 2 {
+		t.Fatalf("want 2 delivered, got %+v", rep.Outcomes)
+	}
+	in, _ := b.Repo.Inbox()
+	if in[0].Msg.Type != message.TypeIntent || in[1].Msg.Type != message.TypeFYI || in[0].FromName != "arthur" {
+		t.Fatalf("unexpected inbox: %+v", in)
+	}
+	// syncing again is idempotent
+	if again := b.Sync(t); len(again.Outcomes) != 0 {
+		t.Fatalf("second sync should find nothing new, got %+v", again.Outcomes)
+	}
+	// A reading its own refs ignores them
+	if rep := a.Sync(t); len(rep.Outcomes) != 0 {
+		t.Fatalf("a device must ignore its own pouch: %+v", rep.Outcomes)
+	}
+	// the carrier only ever holds ciphertext: nothing readable in the remote's objects
+	// (git grep exits 1 when nothing matches, which is the outcome we want)
+	grep := exec.Command("git", "grep", "-I", "-l", "Refactor payments", "refs/diplomat/pouch/"+a.ID.Card.DeviceID)
+	grep.Dir = w.Remote
+	if out, err := grep.Output(); err == nil || strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("plaintext found on the git host: %q", out)
+	}
+}
+
+func TestOfflineSenderQueuesLocally(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+	good := a.Git.Remote
+	a.Git.Remote = "unreachable" // simulate being offline
+	res, err := a.Sender.Send(intent("Offline work"))
+	if err != nil || res.PushError == nil {
+		t.Fatalf("expected a queued message with a push error, got %v / %+v", err, res)
+	}
+	if rep := b.Sync(t); len(rep.Outcomes) != 0 {
+		t.Fatal("nothing should have reached the remote yet")
+	}
+	a.Git.Remote = good // back online: the next sync pushes the queue
+	a.Sync(t)
+	if rep := b.Sync(t); rep.Count(inbound.Delivered) != 1 {
+		t.Fatalf("queued message was not delivered after reconnect: %+v", rep.Outcomes)
+	}
+}
+
+func TestPresenceIsReplaceable(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustObserve)
+	a, b := w.A, w.B
+	for _, branch := range []string{"feat/one", "feat/two", "feat/three"} {
+		m := testkit.Msg(message.TypeBeacon)
+		m.Beacon = &message.Beacon{Branch: branch, State: "active"}
+		if _, err := a.Sender.Send(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.Sync(t)
+	pres := b.Repo.Presence()
+	if len(pres) != 1 || pres[0].Msg.Beacon.Branch != "feat/three" {
+		t.Fatalf("want only the latest beacon, got %+v", pres)
+	}
+	// history does not grow: the presence ref is a single parentless commit
+	if n := strings.TrimSpace(testkit.Git(t, w.Remote, "rev-list", "--count", "refs/diplomat/presence/"+a.ID.Card.DeviceID)); n != "1" {
+		t.Fatalf("presence ref has %s commits, want 1", n)
+	}
+}
+
+func TestTransportNeverTouchesWorkingTree(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+	testkit.Write(t, a.Dir, "wip.txt", "uncommitted work\n")
+	testkit.Git(t, a.Dir, "add", "wip.txt")
+	before := testkit.Git(t, a.Dir, "status", "--porcelain")
+	if _, err := a.Sender.Send(intent("x")); err != nil {
+		t.Fatal(err)
+	}
+	b.Sync(t)
+	if after := testkit.Git(t, a.Dir, "status", "--porcelain"); after != before {
+		t.Fatalf("sending changed the developer's index/working tree:\n%s\n%s", before, after)
+	}
+	if head := testkit.Git(t, a.Dir, "branch", "--show-current"); strings.TrimSpace(head) != "main" {
+		t.Fatal("branch changed")
+	}
+}
+
+func TestOutboundRedactsSecretsAndHonoursPolicy(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+
+	// secrets are generated at runtime so no secret-shaped literal ever sits in the repo
+	awsKey := "AKI" + "A" + strings.Repeat("Q", 16)
+	ghTok := "gh" + "p_" + strings.Repeat("a1B2", 9)
+	pem := "-----BEGIN " + "PRIVATE KEY-----\n" + strings.Repeat("MIIE", 20) + "\n-----END " + "PRIVATE KEY-----"
+	m := testkit.Msg(message.TypeFYI)
+	m.Subject = "config help"
+	m.Body = "my key is " + awsKey + " and token " + ghTok + "\n" + pem + "\npassword = hunter2hunter2"
+	m.Refs = []message.Ref{{Kind: "path", Value: "src/Orders/Service.cs"}, {Kind: "path", Value: "config/.env"}, {Kind: "path", Value: "deploy/secrets/prod.yml"}}
+	res, err := a.Sender.Send(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Redactions) < 3 || len(res.Dropped) != 2 {
+		t.Fatalf("redactions=%v dropped=%v", res.Redactions, res.Dropped)
+	}
+	b.Sync(t)
+	in, _ := b.Repo.Inbox()
+	if len(in) != 1 {
+		t.Fatalf("inbox: %d", len(in))
+	}
+	got := in[0].Msg
+	for _, leak := range []string{awsKey, ghTok, "hunter2hunter2", "MIIEMIIE"} {
+		if strings.Contains(got.Body, leak) {
+			t.Fatalf("secret leaked to peer: %q", leak)
+		}
+	}
+	if len(got.Refs) != 1 || got.Refs[0].Value != "src/Orders/Service.cs" {
+		t.Fatalf("denied paths were shared: %+v", got.Refs)
+	}
+	// private branches are never broadcast; deny words block a send
+	pb := testkit.Msg(message.TypeBeacon)
+	pb.Beacon = &message.Beacon{Branch: "spike/secret-idea", State: "active"}
+	if _, err := a.Sender.Send(pb); err == nil {
+		t.Fatal("beacon for a private branch was sent")
+	}
+	set := a.Repo.Settings()
+	set.Share.DenyWords = []string{"project-phoenix"}
+	_ = a.Repo.SaveSettings(set)
+	dw := testkit.Msg(message.TypeFYI)
+	dw.Subject = "about Project-Phoenix"
+	if _, err := a.Sender.Send(dw); err == nil {
+		t.Fatal("deny word did not block the send")
+	}
+}
+
+func TestTrustLevelsGateWhatIsSent(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustObserve) // A may only send intents/fyi/beacons to B
+	a := w.A
+	q := testkit.Msg(message.TypeQuestion)
+	q.Subject = "question"
+	if _, err := a.Sender.Send(q); err == nil {
+		t.Fatal("a question was sent to a peer trusted only at observe level")
+	}
+	if _, err := a.Sender.Send(intent("ok")); err != nil {
+		t.Fatalf("an intent should be allowed at observe level: %v", err)
+	}
+}
+
+func TestQuietModeStopsEverything(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+	if err := a.Home.SetQuiet(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Sender.Send(intent("x")); err == nil {
+		t.Fatal("send worked in quiet mode")
+	}
+	if err := b.Home.SetQuiet(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(b.Home.Dir, "QUIET")); err != nil {
+		t.Fatal(err)
+	}
+}
