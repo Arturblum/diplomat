@@ -121,6 +121,7 @@ type Proposal struct {
 	Options     []Option `json:"options"`
 	Recommended string   `json:"recommended,omitempty"`
 	Parties     []string `json:"parties"`            // device ids that must ratify
+	Topic       string   `json:"topic,omitempty"`    // design topic; the envoy mandate decides by it
 	Conflict    string   `json:"conflict,omitempty"` // short conflict class tag, e.g. design-vs-design
 	ADRs        []string `json:"adrs,omitempty"`
 }
@@ -474,6 +475,9 @@ func Validate(m *Message, pol Policy) (warnings []string, err error) {
 		}
 		if len(p.Parties) < 2 || len(p.Parties) > MaxParties {
 			return nil, errors.New("a proposal needs 2-8 parties")
+		}
+		if p.Topic != "" && !topicRe.MatchString(p.Topic) {
+			return nil, errors.New("bad proposal topic")
 		}
 		if len(p.Conflict) > 40 || !regexp.MustCompile(`^[a-z\-]*$`).MatchString(p.Conflict) {
 			return nil, errors.New("bad conflict tag")

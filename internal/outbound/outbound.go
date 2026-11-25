@@ -51,7 +51,7 @@ func (s *Sender) Prepare(m *message.Message) (recips []identity.Card, redactions
 		return nil, nil, nil, errors.New("quiet mode is on: nothing is sent")
 	}
 	set := s.Repo.Settings()
-	m.From, m.Repo, m.TS = s.Dev.Card.DeviceID, s.RepoID, s.now().UTC().Format(time.RFC3339)
+	m.From, m.Repo, m.TS = s.Dev.Card.DeviceID, s.RepoID, s.now().UTC().Format(time.RFC3339Nano)
 
 	// 1. share policy
 	var refs []message.Ref

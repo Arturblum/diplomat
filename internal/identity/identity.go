@@ -23,7 +23,11 @@ import (
 	"filippo.io/age"
 )
 
-var deviceIDRe = regexp.MustCompile(`^[a-z2-7]{20}$`)
+var (
+	deviceIDRe = regexp.MustCompile(`^[a-z2-7]{20}$`)
+	// Display names are peer-controlled text that ends up in agent hook context, so they get a strict grammar.
+	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,31}$`)
+)
 
 // ValidDeviceID reports whether s has the shape of a device id.
 func ValidDeviceID(s string) bool { return deviceIDRe.MatchString(s) }
@@ -92,8 +96,8 @@ func VerifyCard(c Card) error {
 	if !ValidDeviceID(c.DeviceID) || c.DeviceID != DeviceIDFor(pub) {
 		return errors.New("card: device id does not match key")
 	}
-	if len(c.Name) == 0 || len(c.Name) > 64 || strings.ContainsAny(c.Name, "\n\r\x00") {
-		return errors.New("card: bad name")
+	if !nameRe.MatchString(c.Name) {
+		return errors.New("card: bad name (letters, digits, space . _ - only, up to 32 characters)")
 	}
 	if _, err := age.ParseX25519Recipient(c.AgePub); err != nil {
 		return errors.New("card: bad age recipient")

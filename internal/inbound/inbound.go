@@ -172,7 +172,7 @@ func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 	if kind == envelope.KindPresence {
 		_ = p.Repo.SavePresence(store.PresenceRec{From: env.From, FromName: peer.Card.Name, TS: env.TS, Msg: m})
 	} else {
-		_ = p.Repo.AppendInbox(store.Record{ID: id, From: env.From, FromName: peer.Card.Name, TS: env.TS, Trust: level, Warnings: warnings, Msg: m})
+		_ = p.Repo.AppendInbox(store.Record{ID: id, From: env.From, FromName: peer.Card.Name, TS: env.TS, Seen: p.now().UTC().Format(time.RFC3339Nano), Trust: level, Warnings: warnings, Msg: m})
 	}
 	p.Repo.Audit("accept", fmt.Sprintf("from=%s type=%s id=%.12s", env.From, m.Type, id))
 	return Outcome{Status: Delivered, ID: id, Msg: m}

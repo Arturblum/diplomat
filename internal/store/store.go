@@ -354,7 +354,8 @@ type Record struct {
 	ID       string           `json:"id"`
 	From     string           `json:"from"`
 	FromName string           `json:"fromName"`
-	TS       string           `json:"ts"`
+	TS       string           `json:"ts"`   // the sender's claimed time (informational only)
+	Seen     string           `json:"seen"` // when WE received it; thread ordering uses our own clock
 	Trust    int              `json:"trust"`
 	Warnings []string         `json:"warnings,omitempty"`
 	Msg      *message.Message `json:"msg"`
