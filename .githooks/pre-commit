@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Secret guard (1/2): blocks commits that contain secrets. Fails CLOSED.
+# This repo may become public: a committed secret must be treated as leaked.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+fail() { printf '\n\033[31m✖ SECRET GUARD: %s\033[0m\nCommit blocked. Remove the secret, rotate it if it was real, and retry.\nNever bypass this hook (no --no-verify).\n\n' "$1" >&2; exit 1; }
+
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks is not installed (brew install gitleaks / scoop install gitleaks / see scripts/setup-dev.sh)"
+
+bad_files="$(git diff --cached --name-only --diff-filter=ACMR | bash "$root/.githooks/_forbidden-files.sh")"
+[ -z "$bad_files" ] || fail "forbidden secret-bearing file(s) staged:
+$bad_files"
+
+suppress="gitleaks""[:]allow"   # split so this file doesn't match itself
+if git diff --cached -U0 | grep -E '^\+' | grep -qiE "$suppress"; then
+  fail "inline gitleaks allow-comments are not permitted in this repo"
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner --config "$root/.gitleaks.toml" "$root" >&2 \
+  || fail "gitleaks found a secret in the staged changes (see above)"

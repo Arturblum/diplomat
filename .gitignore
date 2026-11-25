@@ -1,0 +1,41 @@
+# --- Secrets: never commit (also enforced by .githooks) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+*.age
+*.kdbx
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+credentials
+credentials.json
+secrets.json
+secrets.yaml
+secrets.yml
+appsettings.*.local.json
+.npmrc
+.pypirc
+.netrc
+.diplomat/
+
+# --- Build / demo output ---
+/bin/
+/dist/
+/.demo/
+*.test
+*.out
+coverage.*
+
+# --- Local tool state ---
+.claude/settings.local.json
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Secret guard (2/2): scans every commit about to leave this machine. Fails CLOSED.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+remote="$1"
+zero="0000000000000000000000000000000000000000"
+fail() { printf '\n\033[31m✖ SECRET GUARD: %s\033[0m\nPush blocked. Rewrite the offending commit(s) to remove the secret and rotate it.\nNever bypass this hook (no --no-verify).\n\n' "$1" >&2; exit 1; }
+
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks is not installed"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue                      # deleting a ref
+  if [ "$remote_sha" = "$zero" ]; then
+    range="$local_sha --not --remotes=$remote"                 # new ref: commits not yet on the remote
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  files="$(git log --name-only --format= $range | sort -u)"
+  bad="$(printf '%s\n' "$files" | bash "$root/.githooks/_forbidden-files.sh")"
+  [ -z "$bad" ] || fail "forbidden secret-bearing file(s) in commits being pushed to $remote_ref:
+$bad"
+  gitleaks git --log-opts="$range" --redact --no-banner --config "$root/.gitleaks.toml" "$root" >&2 \
+    || fail "gitleaks found a secret in commits being pushed to $remote_ref (see above)"
+done

@@ -1,0 +1,30 @@
+# Secret scanning rules. Extends gitleaks' built-in rule set (cloud keys, tokens, private keys, ...).
+# Do NOT add path allowlists: test fixtures must build fake secrets at runtime instead.
+title = "diplomat"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "diplomat-private-key"
+description = "Diplomat device private key"
+regex = '''DIPLOMAT-SECRET-KEY-[A-Z0-9]{20,}'''
+keywords = ["diplomat-secret-key"]
+
+[[rules]]
+id = "age-identity"
+description = "age secret key"
+regex = '''AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}'''
+keywords = ["age-secret-key"]
+
+[[rules]]
+id = "azure-connection-string"
+description = "Azure storage / service bus connection string with a key"
+regex = '''(?i)(AccountKey|SharedAccessKey)=[A-Za-z0-9+/=]{20,}'''
+keywords = ["accountkey", "sharedaccesskey"]
+
+[[rules]]
+id = "password-assignment"
+description = "Hard-coded password value"
+regex = '''(?i)\b(password|passwd|pwd)\s*[:=]\s*["'][^"'\s]{8,}["']'''
+keywords = ["password", "passwd", "pwd"]
