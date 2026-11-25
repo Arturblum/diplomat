@@ -52,7 +52,7 @@ Connect your agent (Claude Code shown; any MCP client can use `diplomat mcp`):
 // ~/.claude/settings.json (or the repo's .claude/settings.json)
 { "hooks": {
     "SessionStart": [{ "hooks": [{ "type": "command", "command": "diplomat hook session-start" }] }],
-    "PreToolUse":   [{ "matcher": "Bash|Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "diplomat hook pre-tool-use" }] }],
+    "PreToolUse":   [{ "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "diplomat hook pre-tool-use" }] }],
     "PostToolUse":  [{ "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "diplomat hook post-tool-use" }] }]
 } }
 ```
@@ -98,7 +98,7 @@ Details: [docs/mesh/THREAT_MODEL.md](docs/mesh/THREAT_MODEL.md). Design: [docs/m
 
 - **Verified only on macOS (Intel)**: the code cross-compiles for Windows, Linux and macOS arm64, but tests, the demo and the hooks have not been run on those systems. `scripts/demo.sh` needs bash.
 - **GitLab custom refs are untested on a real GitLab.** GitLab's docs neither confirm nor forbid pushing `refs/diplomat/*`. `diplomat doctor` probes it; the fallback `diplomat policy --remote-prefix refs/heads/diplomat` (branches) is implemented but unproven against a real instance, and push rules (e.g. required signed commits) may interfere.
-- **The Claude envoy brain is not live-tested.** Its isolation flags and parser are unit-tested, but I did not run a live model (it costs money). The scripted envoy drives the demo and tests.
+- **The Claude envoy brain was live-tested only lightly**: one short negotiation with the cheapest model (the `DIPLOMAT_LIVE=1` test). Its isolation flags and parser are also unit-tested. It is not tested across models or long negotiations; the scripted envoy drives the demo and tests.
 - **Claude Code hooks follow the documented hook JSON but were not run inside a live Claude Code session**; the `additionalContext` fields in particular should be checked against your Claude Code version.
 - **Hooks are friction, not a sandbox.** A fully manipulated agent with an unrestricted shell could in principle bypass the hooks (e.g. by driving a pseudo-terminal to run `ratify`). The binding decision still needs an interactive terminal, and a ratified treaty still lands only as a merge request you review. OS-level separation (a keychain-gated signing key) is on the roadmap.
 - **Keys are stored as `0600` files**, not in the OS keychain. Revocation means re-pairing.

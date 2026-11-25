@@ -119,6 +119,9 @@ Each case is an envelope from a validly paired, high-trust peer unless noted. **
 | Hook | The agent calling `diplomat ratify` / `trust` / `quiet off` is denied; `curl … \| sh` after taint → ask |
 
 ## 6. Residual risk (accepted, documented)
+
+_Updated after the independent review: see `SECURITY_REVIEW.md` for the findings that were fixed._
+
 1. **A manipulated local agent with an unrestricted shell** can, in principle, bypass hooks (e.g. by spawning a PTY and running `ratify`). Hooks and TTY checks are friction, not a sandbox. Mitigations: layered defences above, Claude Code's/Codex's own permission prompts, and the fact that a ratified treaty still lands only as an MR for review. A full fix needs OS-level separation (a separate user or keychain-gated signing key with a biometric prompt), which is on the roadmap.
 2. **Metadata visible to repo members and the host:** who messages whom, when, and message sizes. Content is not visible.
 3. **Denial of service:** a repo insider can delete or rewrite pouch refs. This is detected but not prevented.

@@ -99,7 +99,10 @@ func run(args []string, out io.Writer) error {
 	case "forecast", "brief":
 		return cmdBrief(a, cmd, rest, out)
 	case "inbox":
-		s, _ := a.RenderInbox(50)
+		s, peer := a.RenderInbox(50)
+		if peer {
+			_ = a.Home.Taint()
+		}
 		fmt.Fprintln(out, s)
 		return nil
 	case "thread":
@@ -516,6 +519,7 @@ func cmdThread(a *app.App, args []string, out io.Writer) error {
 			return err
 		}
 		s, _ := a.RenderThread(t)
+		_ = a.Home.Taint()
 		fmt.Fprintln(out, s)
 	case "reopen":
 		if len(args) < 4 || args[2] != "--instructions" {
@@ -597,8 +601,9 @@ func cmdDecide(a *app.App, which string, args []string, out io.Writer) error {
 	}
 	s, _ := a.RenderThread(t)
 	fmt.Fprintln(out, s)
-	// Binding decisions are interactive human actions. DIPLOMAT_DEMO=1 exists only so the scripted demo can run unattended.
-	if os.Getenv("DIPLOMAT_DEMO") != "1" {
+	// Binding decisions are interactive human actions. The unattended path exists only in binaries
+	// built with -tags demo (see demo_on.go); release binaries ignore DIPLOMAT_DEMO entirely.
+	if !(demoMode && os.Getenv("DIPLOMAT_DEMO") == "1") {
 		if !isTTY() {
 			return fmt.Errorf("%s needs an interactive terminal: it is a human decision", which)
 		}
@@ -750,6 +755,7 @@ func cmdQuiet(a *app.App, args []string, out io.Writer) error {
 }
 
 func cmdQuarantine(a *app.App, out io.Writer) error {
+	_ = a.Home.Taint()
 	hs, _ := a.Repo.Held()
 	if len(hs) == 0 {
 		fmt.Fprintln(out, "Nothing quarantined.")

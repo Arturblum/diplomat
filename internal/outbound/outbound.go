@@ -87,13 +87,18 @@ func (s *Sender) Prepare(m *message.Message) (recips []identity.Card, redactions
 			return nil, nil, nil, fmt.Errorf("branch %q is private and is never shared", m.Beacon.Branch)
 		}
 	}
-	for i := range m.Design {
-		if m.Design[i].Status == "exploring" && !set.Share.ShareExploring {
-			dropped = append(dropped, "design (exploring) "+m.Design[i].Topic)
-			m.Design = append(m.Design[:i], m.Design[i+1:]...)
-			break
+	var kept []message.DesignItem
+	for _, it := range m.Design {
+		if it.Status == "exploring" && !set.Share.ShareExploring {
+			dropped = append(dropped, "design (exploring) "+it.Topic)
+			continue
 		}
+		kept = append(kept, it)
 	}
+	m.Design = kept
+	// Sanitise first (NFKC, strip zero-width/hidden characters) so that fullwidth or zero-width-split
+	// secrets and deny words are scanned in the exact form the receiver will see.
+	message.MapText(m, message.Clean)
 	var texts []string
 	message.MapText(m, func(t string) string { texts = append(texts, t); return t })
 	for _, t := range texts {

@@ -12,8 +12,14 @@ import (
 
 func trustName(l int) string { return message.TrustName(l) }
 
-func fenceBlock(from string, trust int, body string) string {
-	return message.Fence(from, trustName(trust), body)
+// fenceBlock fences peer prose. The header names the sender by display name AND device id prefix,
+// because display names are self-chosen and can mimic a teammate.
+func fenceBlock(from, device string, trust int, body string) string {
+	id := device
+	if len(id) > 8 {
+		id = id[:8]
+	}
+	return message.Fence(fmt.Sprintf("%s (device %s)", from, id), trustName(trust), body)
 }
 
 // RenderMessage renders one delivered message. Peer prose is fenced; structured fields are shown as fields.
@@ -23,7 +29,7 @@ func RenderMessage(r store.Record) string {
 	fmt.Fprintf(&b, "%s from %s [%.12s]", m.Type, r.FromName, r.ID)
 	switch m.Type {
 	case message.TypeIntent:
-		fmt.Fprintf(&b, " on branch %s with %d surface(s)", m.Intent.Branch, len(m.Intent.Surfaces))
+		fmt.Fprintf(&b, " with %d surface(s)", len(m.Intent.Surfaces))
 	case message.TypeProposal:
 		fmt.Fprintf(&b, " topic %s, %d options", m.Proposal.Topic, len(m.Proposal.Options))
 	case message.TypePosition:
@@ -43,7 +49,7 @@ func RenderMessage(r store.Record) string {
 		fmt.Fprintf(&prose, "%s\n", m.Body)
 	}
 	if m.Intent != nil {
-		fmt.Fprintf(&prose, "task: %s\nsummary: %s\n", m.Intent.Task, m.Intent.Summary)
+		fmt.Fprintf(&prose, "branch: %s\ntask: %s\nsummary: %s\n", m.Intent.Branch, m.Intent.Task, m.Intent.Summary)
 	}
 	for _, d := range m.Design {
 		fmt.Fprintf(&prose, "design [%s] %s: %s (%s)\n", d.Topic, d.Status, d.Choice, d.Rationale)
@@ -69,7 +75,7 @@ func RenderMessage(r store.Record) string {
 		fmt.Fprintf(&prose, "snippet (%s, display-only):\n%s\n", s.Lang, s.Text)
 	}
 	if strings.TrimSpace(prose.String()) != "" {
-		b.WriteString(fenceBlock(r.FromName, r.Trust, prose.String()) + "\n")
+		b.WriteString(fenceBlock(r.FromName, r.From, r.Trust, prose.String()) + "\n")
 	}
 	return b.String()
 }
@@ -149,7 +155,7 @@ func (a *App) RenderThread(t *threads.Thread) (string, bool) {
 			if e.Mine {
 				b.WriteString(indentText(prose.String()))
 			} else {
-				b.WriteString(fenceBlock(e.FromName, e.Trust, prose.String()) + "\n")
+				b.WriteString(fenceBlock(e.FromName, e.From, e.Trust, prose.String()) + "\n")
 			}
 		}
 	}

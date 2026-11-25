@@ -4,11 +4,20 @@ package message
 // so it must cover exactly the fields listed in freeText (kept next to each other on purpose).
 func MapText(m *Message, fn func(string) string) {
 	m.Subject, m.Body = fn(m.Subject), fn(m.Body)
+	for i := range m.Refs {
+		m.Refs[i].Value = fn(m.Refs[i].Value)
+	}
+	for i := range m.Surfaces {
+		m.Surfaces[i].Key = fn(m.Surfaces[i].Key)
+	}
 	for i := range m.Snippets {
 		m.Snippets[i].Text = fn(m.Snippets[i].Text)
 	}
 	for i := range m.Design {
 		m.Design[i].Choice, m.Design[i].Rationale = fn(m.Design[i].Choice), fn(m.Design[i].Rationale)
+		for j := range m.Design[i].Governs {
+			m.Design[i].Governs[j] = fn(m.Design[i].Governs[j])
+		}
 	}
 	if m.Intent != nil {
 		m.Intent.Task, m.Intent.Summary = fn(m.Intent.Task), fn(m.Intent.Summary)
@@ -22,6 +31,9 @@ func MapText(m *Message, fn func(string) string) {
 	if m.Position != nil {
 		for i := range m.Position.Arguments {
 			m.Position.Arguments[i].Claim = fn(m.Position.Arguments[i].Claim)
+			for j := range m.Position.Arguments[i].Refs {
+				m.Position.Arguments[i].Refs[j] = fn(m.Position.Arguments[i].Refs[j])
+			}
 		}
 		for i := range m.Position.Concessions {
 			m.Position.Concessions[i] = fn(m.Position.Concessions[i])

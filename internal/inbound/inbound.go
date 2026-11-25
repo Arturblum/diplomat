@@ -156,8 +156,17 @@ func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 	if min := message.TypeMinTrust[m.Type]; level < min {
 		return p.drop(refDevice, fmt.Sprintf("trust %q is too low for a %s message", message.TrustName(level), m.Type))
 	}
+	if m.Type == message.TypeProposal {
+		in := map[string]bool{}
+		for _, d := range m.Proposal.Parties {
+			in[d] = true
+		}
+		if !in[env.From] || !in[p.Dev.Card.DeviceID] {
+			return p.drop(refDevice, "proposal does not list both its sender and this device as parties")
+		}
+	}
 	if m.Thread != "" {
-		if n := p.Repo.RateAdd("thread:"+m.Thread, p.now()); n > set.Share.MaxPerThreadDay {
+		if n := p.Repo.RateAdd("thread:"+m.Thread+":"+env.From, p.now()); n > set.Share.MaxPerThreadDay {
 			return p.drop(refDevice, "per-thread rate cap exceeded")
 		}
 	}

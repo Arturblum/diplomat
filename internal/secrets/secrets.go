@@ -14,6 +14,8 @@ type rule struct {
 
 var rules = []rule{
 	{"private-key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)`)},
+	{"key-body", regexp.MustCompile(`(?:[A-Za-z0-9+/]{60,76}\n){3,}[A-Za-z0-9+/=]*`)},
+	{"long-encoded-blob", regexp.MustCompile(`[A-Za-z0-9+/_\-]{100,}={0,2}`)},
 	{"age-secret-key", regexp.MustCompile(`AGE-SECRET-KEY-1[A-Z0-9]{20,}`)},
 	{"aws-key", regexp.MustCompile(`\b(AKIA|ASIA|AGPA|AIDA|AROA)[0-9A-Z]{16}\b`)},
 	{"github-token", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{30,}\b`)},

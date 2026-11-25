@@ -14,6 +14,8 @@ type Budget struct {
 	MaxRounds     int     `json:"maxRounds"`
 	MaxRunsPerDay int     `json:"maxRunsPerDay"`
 	MaxUSDPerRun  float64 `json:"maxUsdPerRun"`
+	// MaxBrainCallsPerDay bounds model calls (each can cost money). Zero means the default of 60.
+	MaxBrainCallsPerDay int `json:"maxBrainCallsPerDay"`
 }
 
 // Mandate is private to its developer and never sent to anyone.
@@ -32,7 +34,7 @@ func DefaultMandate() Mandate {
 		Autonomy:  "initial",
 		Negotiate: []string{"api/*", "naming/*", "messaging/*", "errors/*", "resilience/*"},
 		Escalate:  []string{"security/*", "auth/*", "persistence/*"},
-		Budget:    Budget{MaxRounds: 6, MaxRunsPerDay: 40, MaxUSDPerRun: 0.5},
+		Budget:    Budget{MaxRounds: 6, MaxRunsPerDay: 40, MaxUSDPerRun: 0.5, MaxBrainCallsPerDay: 60},
 	}
 }
 

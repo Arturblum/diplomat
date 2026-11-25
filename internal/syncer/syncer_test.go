@@ -222,3 +222,62 @@ func TestUnpairedDevicesRefsAreNeverFetched(t *testing.T) {
 		t.Fatalf("only the paired device's refs should be mirrored locally:\n%s", refs)
 	}
 }
+
+// Review finding 3: secrets were scanned BEFORE normalisation, so fullwidth or zero-width-split
+// secrets slipped through and were then normalised into the real thing on the wire.
+func TestRedactionSurvivesUnicodeEvasion(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+	full := func(s string) string { // ASCII -> fullwidth forms
+		var sb strings.Builder
+		for _, r := range s {
+			if r >= 0x21 && r <= 0x7e {
+				r += 0xFEE0
+			}
+			sb.WriteRune(r)
+		}
+		return sb.String()
+	}
+	aws := "AKI" + "A" + strings.Repeat("Q", 16)
+	gh := "gh" + "p_" + strings.Repeat("a1B2", 9)
+	zw := "​"
+	split := "-----BEG" + zw + "IN PRIV" + zw + "ATE KEY-----\n" + strings.Repeat("MIIE", 20) + "\n-----END PRIVATE KEY-----"
+	body := full(aws) + "\n" + strings.Replace(gh, "ghp_", "gh"+zw+"p_", 1) + "\n" + split +
+		"\n" + strings.Repeat(strings.Repeat("A", 64)+"\n", 4) // header-less key body
+	m := testkit.Msg(message.TypeFYI)
+	m.Subject, m.Body = "evasion", body
+	m.Refs = []message.Ref{{Kind: "path", Value: "src/" + aws + ".txt"}}
+	if _, err := a.Sender.Send(m); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	b.Sync(t)
+	in, _ := b.Repo.Inbox()
+	if len(in) != 1 {
+		t.Fatalf("inbox %d", len(in))
+	}
+	got := in[0].Msg
+	blob := got.Body + got.Subject
+	for _, r := range got.Refs {
+		blob += r.Value
+	}
+	for _, leak := range []string{aws, gh, "MIIEMIIE", strings.Repeat("A", 64), "Zz9+Zz9+Zz9+Zz9+"} {
+		if strings.Contains(blob, leak) {
+			t.Fatalf("evaded redaction, leaked %.12q...\n%s", leak, blob)
+		}
+	}
+}
+
+func TestDenyWordsSurviveZeroWidthSplit(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a := w.A
+	set := a.Repo.Settings()
+	set.Share.DenyWords = []string{"project-phoenix"}
+	_ = a.Repo.SaveSettings(set)
+	m := testkit.Msg(message.TypeFYI)
+	m.Subject = "about project-ph​oenix"
+	if _, err := a.Sender.Send(m); err == nil {
+		t.Fatal("a zero-width-split deny word passed")
+	}
+}

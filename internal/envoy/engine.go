@@ -185,6 +185,13 @@ func (e *Engine) runThread(t *threads.Thread, rep *Report) error {
 	}
 	sort.Slice(in.Peers, func(i, j int) bool { return in.Peers[i].Device < in.Peers[j].Device })
 
+	cap := e.Mandate.Budget.MaxBrainCallsPerDay
+	if cap == 0 {
+		cap = 60
+	}
+	if n := e.Repo.RateAdd("envoy-brain-calls", e.now()); n > cap {
+		return fmt.Errorf("envoy model-call budget (%d per day) exhausted", cap)
+	}
 	act, err := e.Brain.Decide(in)
 	if err != nil {
 		return err
@@ -203,6 +210,12 @@ func (e *Engine) runThread(t *threads.Thread, rep *Report) error {
 		if ok, why := e.Mandate.MayInitial(t.Proposal.Topic, in.MyRounds); !ok {
 			return e.escalate(t, others, "cannot initial: "+why, rep)
 		}
+		// The topic label is chosen by whoever opened the thread, so it proves nothing by itself:
+		// the envoy may only settle a topic my developer has a LOCAL stake in (their own design item,
+		// or an accepted ADR on it). A proposal that merely carries a permitted label escalates.
+		if !e.localStake(t.Proposal.Topic) {
+			return e.escalate(t, others, "cannot initial: the topic "+t.Proposal.Topic+" is not one your developer has a design item or an accepted ADR on", rep)
+		}
 		if !t.HasOption(act.Option) {
 			return fmt.Errorf("brain chose an unknown option %q", act.Option)
 		}
@@ -218,6 +231,24 @@ func (e *Engine) runThread(t *threads.Thread, rep *Report) error {
 		return e.escalate(t, others, act.Reason, rep)
 	}
 	return fmt.Errorf("unknown action %q", act.Kind)
+}
+
+// localStake reports whether the topic is backed by local evidence.
+func (e *Engine) localStake(topic string) bool {
+	if topic == "" {
+		return false
+	}
+	for _, it := range e.MyItems {
+		if it.Topic == topic {
+			return true
+		}
+	}
+	for _, a := range e.ADRs {
+		if a.Status == "accepted" && a.MatchesTopic(topic) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) positionMsg(t *threads.Thread, a Action, round int) *message.Message {

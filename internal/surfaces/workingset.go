@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Arturblum/agent-diplomat/internal/message"
 	"github.com/Arturblum/agent-diplomat/internal/policy"
@@ -71,9 +72,14 @@ type Use struct {
 	Line int
 }
 
-var wordCache = map[string]*regexp.Regexp{}
+var (
+	wordCache = map[string]*regexp.Regexp{}
+	wordMu    sync.Mutex
+)
 
 func word(s string) *regexp.Regexp {
+	wordMu.Lock()
+	defer wordMu.Unlock()
 	if re, ok := wordCache[s]; ok {
 		return re
 	}

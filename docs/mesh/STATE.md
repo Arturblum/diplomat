@@ -3,7 +3,7 @@
 **Brief:** `AGENT_MESH_BRIEF.md` (repo root). **Branch:** `mesh/mvp` (nothing pushed). **REVIEW_GATE:** on, passed ("continue" received).
 
 ## Current phase
-**Phase 5 — verify & hand off.** Phases 1–4 are done. The independent security review is in progress (subagent sees only code + `THREAT_MODEL.md`).
+**Phase 5 — verify & hand off.** Phases 1–4 are done. The independent security review is done and its findings are fixed (`SECURITY_REVIEW.md`); a first live Claude envoy run passed.
 
 ## Done
 - Phases 1–3: `RESEARCH.md`, `IDEAS.md`, `PRODUCT.md`, `ARCHITECTURE.md` (§14 lists deviations as built), `THREAT_MODEL.md`, `DECISIONS.md` D-001…D-022.
@@ -14,14 +14,14 @@
 - Repo secret guard (D-015) active and tested; `README.md` written (setup, trust, security model, known limitations).
 
 ## Next 3 steps
-1. Triage the security review findings, record them in `docs/mesh/SECURITY_REVIEW.md`, fix the real ones, add regression tests, re-run `go test ./...`.
-2. Final consistency pass over `docs/mesh/` (IDEAS/PRODUCT scope vs what was built) and a fresh-clone check of the README steps.
-3. Human actions: enable GitHub push protection; probe a real GitLab (`diplomat doctor`); decide on pushing `mesh/mvp` / opening a PR.
+1. Probe a real GitLab with `diplomat doctor` (glab is logged in to gitlab.com; waiting for the owner's OK to create and delete a private throwaway project).
+2. Check the hooks inside a real Claude Code session (not done).
+3. Human actions: drop `AGENT_MESH_BRIEF.md` (contains personal context) from history before any push; optionally enable GitHub push protection; decide on pushing `mesh/mvp` / opening a PR.
 
 ## Open questions (for the human; none blocking)
 - Can we probe a real GitLab project for custom-ref support (`refs/diplomat/*`) and push rules? Fallback exists (`--remote-prefix refs/heads/diplomat`) but is unproven.
 - Enable GitHub push protection on `Arturblum/agent-diplomat` (server-side secret block)? Owner-only repo setting.
-- OK to spend a few cents on a **live** Claude envoy run + a hook check inside a real Claude Code session? Neither was run (cost / needs a live session).
+- OK to create a private throwaway project on gitlab.com (via the already-logged-in `glab`) to run `diplomat doctor`, then delete it?
 
 ## Not done / known gaps (also in README "Known limitations")
-Git `post-commit` beacon hooks; automatic scheduler install; Codex/Cursor hook integration and envoy adapter; OS keychain; untested on Windows/Linux (compiles); GitLab custom refs unverified; live Claude envoy and live Claude Code hook behaviour unverified.
+Git `post-commit` beacon hooks; automatic scheduler install; Codex/Cursor hook integration and envoy adapter; OS keychain; untested on Windows/Linux (compiles); GitLab custom refs unverified; live Claude Code hook behaviour unverified (the Claude envoy was live-tested once).

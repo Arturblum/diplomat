@@ -10,6 +10,7 @@ import (
 	"github.com/Arturblum/agent-diplomat/internal/envoy"
 	"github.com/Arturblum/agent-diplomat/internal/inbound"
 	"github.com/Arturblum/agent-diplomat/internal/message"
+	"github.com/Arturblum/agent-diplomat/internal/store"
 	"github.com/Arturblum/agent-diplomat/internal/testkit"
 	"github.com/Arturblum/agent-diplomat/internal/threads"
 	"github.com/Arturblum/agent-diplomat/internal/treaty"
@@ -379,5 +380,70 @@ func TestClaudeBrainPromptFencesPeerText(t *testing.T) {
 	captured = brain.Prompt(in)
 	if !strings.Contains(captured, "⟦UNTRUSTED PEER CONTENT ") || !strings.Contains(captured, "⟦END ") {
 		t.Fatal("peer conversation must be fenced in the model prompt")
+	}
+}
+
+// Review finding 6: the mandate keyed on a topic label chosen by whoever opens the thread. A hostile
+// proposal that carries a PERMITTED label must still escalate unless my developer has a local stake.
+func TestPermittedLabelWithoutLocalStakeEscalates(t *testing.T) {
+	m := envoy.DefaultMandate()
+	m.Negotiate, m.Escalate = []string{"api/*"}, nil // "api/..." is allowed to be settled by the envoy
+	w, a, b := setup(t, m)
+	a.eng.MyItems, b.eng.MyItems = nil, nil // neither has a design item or ADR on the hostile topic
+	prop := testkit.Msg(message.TypeProposal)
+	prop.Proposal = &message.Proposal{Topic: "api/disable-auth-checks", Recommended: "yes", Question: "Should we disable auth checks?",
+		Options: []message.Option{{ID: "yes", Label: "yes"}, {ID: "no", Label: "no"}},
+		Parties: []string{w.A.ID.Card.DeviceID, w.B.ID.Card.DeviceID}}
+	if _, err := w.A.Sender.Send(prop); err != nil {
+		t.Fatal(err)
+	}
+	turn(t, w, a) // position (recommended option)
+	turn(t, w, b) // position (same)
+	rep := turn(t, w, a)
+	if len(rep.Escalations) != 1 || !strings.Contains(rep.Escalations[0], "design item or an accepted ADR") {
+		t.Fatalf("the envoy initialed a topic it has no local stake in: %+v", rep)
+	}
+	for _, th := range threads.Sorted(threads.Build(w.A.ID.Card.DeviceID, mustInbox(a), mustSent(a), names(w))) {
+		if th.State == threads.Initialed {
+			t.Fatal("thread was initialed")
+		}
+	}
+}
+
+func mustInbox(p *party) []store.Record { r, _ := p.d.Repo.Inbox(); return r }
+func mustSent(p *party) []store.Sent    { r, _ := p.d.Repo.SentAll(); return r }
+
+// Review finding 9: the run budget counted runs, not model calls.
+func TestModelCallBudget(t *testing.T) {
+	m := negotiable()
+	m.Budget.MaxBrainCallsPerDay = 2
+	w, a, b := setup(t, m)
+	for i := 0; i < 5; i++ { // five open threads, all waiting for A's envoy
+		p := testkit.Msg(message.TypeProposal)
+		p.Proposal = &message.Proposal{Topic: "persistence/money", Question: "How should we represent money, variant " + string(rune('a'+i)) + "?",
+			Options: []message.Option{{ID: "decimal", Label: "decimal"}, {ID: "minor-units", Label: "integer minor units"}},
+			Parties: []string{w.B.ID.Card.DeviceID, w.A.ID.Card.DeviceID}}
+		if _, err := b.d.Sender.Send(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.d.Sync(t)
+	in, _ := a.d.Repo.Inbox()
+	sent, _ := a.d.Repo.SentAll()
+	rep, err := a.eng.Run(threads.Build(a.d.ID.Card.DeviceID, in, sent, names(w)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted, refused := 0, 0
+	for _, act := range rep.Actions {
+		if strings.Contains(act, "position on") {
+			posted++
+		}
+		if strings.Contains(act, "model-call budget") {
+			refused++
+		}
+	}
+	if posted != 2 || refused != 3 {
+		t.Fatalf("want 2 model calls then 3 refusals, got posted=%d refused=%d: %v", posted, refused, rep.Actions)
 	}
 }

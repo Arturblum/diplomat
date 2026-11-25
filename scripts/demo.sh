@@ -14,7 +14,7 @@ trap cleanup EXIT
 # Hermetic git: ignore the user's global config and hooks.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=demo GIT_AUTHOR_EMAIL=demo@example.invalid GIT_COMMITTER_NAME=demo GIT_COMMITTER_EMAIL=demo@example.invalid
-export DIPLOMAT_DEMO=1   # lets `ratify` run unattended; a real ratify needs an interactive terminal
+export DIPLOMAT_DEMO=1   # only honoured by binaries built with -tags demo; a real ratify needs an interactive terminal
 
 say()  { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 note() { printf '\033[2m   %s\033[0m\n' "$*"; }
@@ -24,7 +24,7 @@ expect_not() { if grep -qE -- "$2" <<<"$1"; then echo "$1"; fail "output must NO
 
 say "Building diplomat"
 BIN="$ROOT/diplomat"
-(cd "$REPO" && go build -o "$BIN" ./cmd/diplomat)
+(cd "$REPO" && go build -tags demo -o "$BIN" ./cmd/diplomat)   # the demo tag allows unattended ratify; release builds never do
 
 A() { (cd "$ROOT/arthur" && DIPLOMAT_HOME="$ROOT/arthur-home" "$BIN" "$@"); }
 B() { (cd "$ROOT/dana"   && DIPLOMAT_HOME="$ROOT/dana-home"   "$BIN" "$@"); }

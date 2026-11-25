@@ -115,3 +115,8 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 ## D-022 Beacon and design items: agent-recorded items stay private until confirmed
 - **Decision:** `design_record` over MCP stores an item as unconfirmed; only the human CLI (`design record`/`design confirm`) makes it shareable, and an agent edit of a confirmed item un-confirms it. Items with status `exploring` are never shared unless the policy says so.
 - **Why:** The agent summarises its developer's thinking; the developer must approve what leaves the machine.
+
+## D-023 Security review outcome: fixes and what stays a residual risk
+- **Decision:** All 11 review findings were fixed except one accepted denial-of-service item (`SECURITY_REVIEW.md`). Notable design changes: unattended ratify exists only in `-tags demo` builds; the envoy may only initial a topic it has local evidence for (a peer-chosen topic label proves nothing); redaction runs after sanitising; proposals must list both sender and receiver as distinct device ids; fences name the sender by display name plus device id prefix, and duplicate display names are refused at pairing; agents cannot run `design record` or `quarantine`.
+- **Why:** These closed the paths where peer-controlled text or labels could influence what an agent sees or what an envoy may settle, and removed a production backdoor.
+- **Still true:** hooks are friction, not a sandbox (see THREAT_MODEL §6).

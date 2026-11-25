@@ -140,7 +140,8 @@ func LoadADRs(g *pouch.Git, ref string) []ADR {
 	return adrs
 }
 
-func (a ADR) matchesTopic(topic string) bool {
+// MatchesTopic reports whether an accepted ADR covers the topic.
+func (a ADR) MatchesTopic(topic string) bool {
 	if a.Status != "accepted" {
 		return false
 	}
@@ -259,7 +260,7 @@ func Forecast(me Mine, peers []Peer, adrs []ADR) []Conflict {
 	for i := range me.Items {
 		it := me.Items[i]
 		for _, a := range adrs {
-			if !a.matchesTopic(it.Topic) {
+			if !a.MatchesTopic(it.Topic) {
 				continue
 			}
 			switch rel := relationTo(it, a.ID); rel {
@@ -303,7 +304,7 @@ func Forecast(me Mine, peers []Peer, adrs []ADR) []Conflict {
 			}
 			// 2b. their items against accepted ADRs. The interrupt goes to me only if I work on the same topic.
 			for _, a := range adrs {
-				if !a.matchesTopic(theirs.Topic) {
+				if !a.MatchesTopic(theirs.Topic) {
 					continue
 				}
 				rel := relationTo(theirs, a.ID)
@@ -312,7 +313,7 @@ func Forecast(me Mine, peers []Peer, adrs []ADR) []Conflict {
 				}
 				overlap := false
 				for _, mine := range me.Items {
-					if a.matchesTopic(mine.Topic) {
+					if a.MatchesTopic(mine.Topic) {
 						overlap = true
 					}
 				}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Arturblum/agent-diplomat/internal/identity"
@@ -156,6 +157,11 @@ func (h *Home) AddPeer(c identity.Card, repoID string) error {
 				}
 			}
 			return h.savePeers(ps)
+		}
+	}
+	for _, o := range ps {
+		if !o.Revoked && strings.EqualFold(o.Card.Name, c.Name) && o.Card.DeviceID != c.DeviceID {
+			return fmt.Errorf("a paired peer is already called %q: pick a distinct name (display names are self-chosen and can mimic a teammate)", c.Name)
 		}
 	}
 	p := Peer{Card: c, Paired: time.Now().UTC().Format(time.RFC3339), Trust: map[string]int{}}
@@ -502,7 +508,7 @@ func (r *Repo) Lock() (func(), error) {
 			f.Close()
 			return func() { _ = os.Remove(p) }, nil
 		}
-		if st, e := os.Stat(p); e == nil && time.Since(st.ModTime()) > 60*time.Second {
+		if st, e := os.Stat(p); e == nil && time.Since(st.ModTime()) > 5*time.Minute {
 			_ = os.Remove(p)
 			continue
 		}

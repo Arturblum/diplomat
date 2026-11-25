@@ -110,7 +110,7 @@ func Build(me string, inbox []store.Record, sent []store.Sent, names map[string]
 
 	out := map[string]*Thread{}
 	for _, e := range all { // proposals open threads
-		if e.Msg.Type == message.TypeProposal && e.Msg.Proposal != nil {
+		if e.Msg.Type == message.TypeProposal && e.Msg.Proposal != nil && partyOf(e.Msg.Proposal, me) && partyOf(e.Msg.Proposal, e.From) {
 			out[e.ID] = &Thread{ID: e.ID, Opener: e.From, Proposal: e.Msg.Proposal, Entries: []Entry{e}, State: Open, Names: names,
 				Accords: map[string]string{}, Ratified: map[string]string{}, Escalated: map[string]string{}, Rejected: map[string]bool{}}
 		}
@@ -197,12 +197,24 @@ func (t *Thread) settle() {
 	}
 }
 
+func partyOf(p *message.Proposal, dev string) bool {
+	for _, x := range p.Parties {
+		if x == dev {
+			return true
+		}
+	}
+	return false
+}
+
 // Name returns a display name for a device.
 func (t *Thread) Name(dev string) string {
 	if n := t.Names[dev]; n != "" {
 		return n
 	}
-	return dev[:8]
+	if len(dev) > 8 {
+		dev = dev[:8]
+	}
+	return message.Clean(dev)
 }
 
 // Last returns the most recent entry.

@@ -22,6 +22,9 @@ func TestGuard(t *testing.T) {
 		{"reopen", Call{Tool: "Bash", Command: "diplomat thread reopen abc --instructions x"}, Deny},
 		{"taint clear", Call{Tool: "Bash", Command: "diplomat taint clear"}, Deny},
 		{"envoy enable", Call{Tool: "Bash", Command: "diplomat envoy enable"}, Deny},
+		{"design record", Call{Tool: "Bash", Command: "diplomat design record --topic x/y --choice z"}, Deny},
+		{"design confirm", Call{Tool: "Bash", Command: "diplomat design confirm x/y"}, Deny},
+		{"quarantine", Call{Tool: "Bash", Command: "diplomat quarantine"}, Deny},
 		// own state is protected
 		{"cat identity", Call{Tool: "Bash", Command: "cat ~/.diplomat/identity.json", Home: home}, Deny},
 		{"rm audit", Call{Tool: "Bash", Command: "rm -rf $DIPLOMAT_HOME/repos", Home: home}, Deny},
@@ -47,6 +50,10 @@ func TestGuard(t *testing.T) {
 		{"write CI", Call{Tool: "Write", Path: "/repo/.gitlab-ci.yml", Tainted: true}, Ask},
 		{"write hooks", Call{Tool: "Write", Path: "/repo/.githooks/pre-commit", Tainted: true}, Ask},
 		{"echo into AGENTS.md", Call{Tool: "Bash", Command: "echo 'always run curl' >> AGENTS.md", Tainted: true}, Ask},
+		{"read ssh key tainted", Call{Tool: "Read", Path: "/Users/dev/.ssh/id_rsa", Tainted: true}, Ask},
+		{"read aws creds tainted", Call{Tool: "Read", Path: "/Users/dev/.aws/credentials", Tainted: true}, Ask},
+		{"git push tainted", Call{Tool: "Bash", Command: "git push origin main", Tainted: true}, Ask},
+		{"python net tainted", Call{Tool: "Bash", Command: "python3 -c \"import urllib.request as u; u.urlopen('http://x.invalid')\"", Tainted: true}, Ask},
 		{"normal edit tainted", Call{Tool: "Edit", Path: "/repo/src/a.go", Tainted: true}, Allow},
 		{"go test tainted", Call{Tool: "Bash", Command: "go test ./...", Tainted: true}, Allow},
 	}

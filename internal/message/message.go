@@ -236,6 +236,18 @@ func checkDepth(b []byte, max int) error {
 
 // ---- sanitising ----
 
+// hidden reports characters that render as nothing (or reorder text) but are not caught by the
+// Cc/Cf categories: variation selectors, Braille blank, Hangul fillers, line/paragraph separators.
+func hidden(r rune) bool {
+	switch {
+	case r >= 0xFE00 && r <= 0xFE0F, r >= 0xE0100 && r <= 0xE01EF: // variation selectors
+		return true
+	case r == 0x3164, r == 0x2800, r == 0x115F, r == 0x1160, r == 0xFFA0, r == 0x180E, r == 0x2028, r == 0x2029, r == 0x00AD, r == 0x034F:
+		return true
+	}
+	return false
+}
+
 // Clean normalises text (NFKC) and removes control, format (zero-width, bidi), tag and private-use characters.
 // It also neutralises the characters used by our untrusted-content fence.
 func Clean(s string) string {
@@ -246,7 +258,7 @@ func Clean(s string) string {
 		case r == '\n' || r == '\t':
 			b.WriteRune(r)
 		case r == '\r':
-		case unicode.Is(unicode.Cc, r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Co, r), unicode.Is(unicode.Cs, r):
+		case unicode.Is(unicode.Cc, r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Co, r), unicode.Is(unicode.Cs, r), hidden(r):
 		case r >= 0xE0000 && r <= 0xE007F: // Unicode tag block
 		case r == 0xFFFD:
 		case r == '⟦' || r == '⟧':
@@ -264,7 +276,7 @@ func SuspectInvisible(s string) bool {
 		if r == '\n' || r == '\t' || r == '\r' {
 			continue
 		}
-		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || (r >= 0xE0000 && r <= 0xE007F) {
+		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || (r >= 0xE0000 && r <= 0xE007F) || hidden(r) {
 			return true
 		}
 	}
@@ -278,6 +290,8 @@ var (
 	adrIDRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\-]{0,30}$`)
 	optIDRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9\-_]{0,23}$`)
 	hexRe     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	branchRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/\-]{0,99}$`)
+	deviceRe  = regexp.MustCompile(`^[a-z2-7]{20}$`)
 	idRe      = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	surfaceRe = map[string]*regexp.Regexp{
 		"file":       regexp.MustCompile(`^[A-Za-z0-9_./@+\-\[\]]{1,200}$`),
@@ -420,7 +434,7 @@ func Validate(m *Message, pol Policy) (warnings []string, err error) {
 		if m.Intent.Summary, err = clean("intent.summary", m.Intent.Summary, 600); err != nil {
 			return
 		}
-		if len(m.Intent.Branch) > 100 || strings.ContainsAny(m.Intent.Branch, " \n\r\x00") {
+		if m.Intent.Branch != "" && !branchRe.MatchString(m.Intent.Branch) {
 			return nil, errors.New("bad branch")
 		}
 		if len(m.Intent.Surfaces) > MaxSurfaces {
@@ -433,7 +447,7 @@ func Validate(m *Message, pol Policy) (warnings []string, err error) {
 		}
 	}
 	if m.Beacon != nil {
-		if len(m.Beacon.Branch) > 100 || strings.ContainsAny(m.Beacon.Branch, " \n\r\x00") {
+		if !branchRe.MatchString(m.Beacon.Branch) {
 			return nil, errors.New("bad branch")
 		}
 		if m.Beacon.State != "active" && m.Beacon.State != "idle" && m.Beacon.State != "merged" {
@@ -475,6 +489,13 @@ func Validate(m *Message, pol Policy) (warnings []string, err error) {
 		}
 		if len(p.Parties) < 2 || len(p.Parties) > MaxParties {
 			return nil, errors.New("a proposal needs 2-8 parties")
+		}
+		seenParty := map[string]bool{}
+		for _, d := range p.Parties {
+			if !deviceRe.MatchString(d) || seenParty[d] {
+				return nil, errors.New("parties must be distinct device ids")
+			}
+			seenParty[d] = true
 		}
 		if p.Topic != "" && !topicRe.MatchString(p.Topic) {
 			return nil, errors.New("bad proposal topic")

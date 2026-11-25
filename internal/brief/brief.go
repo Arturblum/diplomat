@@ -40,11 +40,14 @@ type Brief struct {
 	HasContent  bool
 }
 
-func fenceTheirs(peer, trust string, it *message.DesignItem) string {
+func fenceTheirs(peer, device, trust string, it *message.DesignItem) string {
 	if it == nil {
 		return ""
 	}
-	return message.Fence(peer, trust, fmt.Sprintf("topic=%s status=%s choice: %s\nrationale: %s", it.Topic, it.Status, it.Choice, it.Rationale))
+	if len(device) > 8 {
+		device = device[:8]
+	}
+	return message.Fence(fmt.Sprintf("%s (device %s)", peer, device), trust, fmt.Sprintf("topic=%s status=%s choice: %s\nrationale: %s", it.Topic, it.Status, it.Choice, it.Rationale))
 }
 
 func describe(c design.Conflict) string {
@@ -64,7 +67,7 @@ func describe(c design.Conflict) string {
 		fmt.Fprintf(&b, "\n  - your choice on `%s`: %q (%s)", c.Mine.Topic, c.Mine.Choice, c.Mine.Status)
 	}
 	if c.Theirs != nil {
-		b.WriteString("\n" + indent(fenceTheirs(c.Peer, "observe", c.Theirs)))
+		b.WriteString("\n" + indent(fenceTheirs(c.Peer, c.PeerDev, "observe", c.Theirs)))
 	}
 	if c.Class == design.ClassDesignVsDesign || c.Class == design.ClassDesignVsADR {
 		if c.PeerDev != "" {
