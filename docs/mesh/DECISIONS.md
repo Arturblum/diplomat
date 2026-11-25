@@ -12,3 +12,42 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Context:** Brief asks for milestone commits; repo is fresh on `main`.
 - **Decision:** All work on `mesh/mvp`; no pushes (pushing is outside-repo and the user didn't ask).
 - **Why:** Keeps `main` clean until the human reviews; nothing irreversible.
+
+## D-003 Stack: .NET 10, single binary
+- **Context:** Needs to be a cross-platform CLI + MCP stdio server + hook handler. The owner's strongest stack is .NET.
+- **Options:** .NET 10; Go (static binary, good crypto); TypeScript/Node (reference MCP SDK, `npx` distribution).
+- **Decision:** .NET 10 + official `ModelContextProtocol` SDK (2.4.0) + `NSec.Cryptography` (libsodium) for Ed25519/X25519/XChaCha20-Poly1305. Ship as a `dotnet tool` now; self-contained single-file per OS later.
+- **Why:** Verified on this machine: the packages restore and the crypto round-trips. .NET has a first-party MCP SDK and runs well on macOS/Windows/Linux. Go would win only on binary size, which doesn't matter here.
+
+## D-004 Transport: git "pouch" refs in the team repo
+- **Context:** Must be async store-and-forward, local-first, minimal new infra, on GitLab.
+- **Options:** P2P overlay; self-hosted relay; chat platforms; Matrix/NATS; git refs (RESEARCH §C).
+- **Decision:** One single-writer append-only ref per device, `refs/diplomat/pouch/<deviceId>`, with signed + E2E-encrypted envelopes. Fallback namespace `diplomat/pouch/*` branches with `-o ci.skip` if GitLab rejects custom refs. The transport stays behind an interface so a relay can be added later.
+- **Why:** Zero new infra and zero cost, offline by nature, reuses GitLab membership as access control, auditable. Single-writer refs remove push contention. The host is treated as untrusted, so the security model doesn't depend on GitLab.
+- **Would change if:** custom refs and branch pouches are both unacceptable, or real-time negotiation becomes a must (→ relay).
+
+## D-005 No daemon in the MVP
+- **Context:** The brief suggests a daemon; OpenClaw/Hermes use gateways.
+- **Decision:** Diplomat is daemonless. It syncs on session start, on MCP calls (throttled) and on `diplomat sync`. Scheduled sync and briefs come later via the OS scheduler, not a resident process.
+- **Why:** No listening socket and no long-lived process means a much smaller attack surface and nothing to keep running on Windows/macOS/Linux. Git is already the store-and-forward, so a daemon would add nothing for async delivery.
+
+## D-006 Crypto: encrypt-then-sign envelopes, age-style multi-recipient wrapping
+- **Decision:** Content key → XChaCha20-Poly1305 (AAD = canonical header). Per recipient: X25519(ephemeral, recipient) → HKDF-SHA256 → wrap. Ed25519 signature by the sender over header + ciphertext. Per-sender `seq` + `prev` hash chain.
+- **Why:** age and sealed boxes alone don't authenticate the sender (RESEARCH §C); git commit signatures don't stop ref rewrites. A message-level signature makes the carrier irrelevant to integrity.
+
+## D-007 Deterministic core; no LLM inside Diplomat
+- **Decision:** The inbound pipeline, collision forecast and brief are deterministic code. Natural-language polish is left to the developer's own agent, which receives fenced data.
+- **Why:** An LLM in the inbound path is itself an injection target and makes tests flaky. Deterministic relevance is testable ("flags what affects A, ignores the rest"). A tool-less "quarantined LLM" summariser can come later if needed.
+
+## D-008 Human-only verbs are CLI-only
+- **Decision:** `pair`, `trust`, `ratify`, `reject`, `policy`, `quiet off` exist only in the CLI (ratify/reject need an interactive TTY confirmation). They are absent from MCP, and the PreToolUse hook denies agents from invoking them.
+- **Why:** Non-negotiable #2. The agent can prepare a decision but can't sign it. The residual risk (a determined local agent with a shell) is documented in THREAT_MODEL §6.
+
+## D-009 Reframing: intent-first, not change-reporting
+- **Context:** The brief starts from "agents discover dependencies and negotiate" plus a daily changelog-style brief.
+- **Decision:** Make the **intent** (published before coding) the core primitive. Forecasts, negotiation triggers and the brief are all computed from intents + working sets + treaties.
+- **Why:** Conflicts are cheapest to settle *before* code exists (IDEAS #1/#2/#19). One small data model (intent, thread, treaty) serves every use case and the roadmap ideas.
+
+## D-010 Local store: JSON/JSONL files, not SQLite (MVP)
+- **Decision:** `~/.diplomat` uses JSON files and append-only JSONL (inbox, threads, audit).
+- **Why:** Volumes are tiny (dozens of messages/day). Files are human-auditable, there is no native dependency, and it is trivially cross-platform. Revisit if search or volume demands it.

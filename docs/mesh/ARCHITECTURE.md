@@ -53,6 +53,7 @@ flowchart LR
 - **Read:** `git fetch origin "+refs/diplomat/*:refs/diplomat-in/*"`. For each pouch, read envelopes with `seq` above the last processed one.
 - **Why git** (D-004): zero new infrastructure; access control comes from GitLab membership; durable, asynchronous store-and-forward; works offline; auditable. Custom refs are not branches, so they don't trigger CI, don't show up in branch lists, and aren't fetched by default.
 - **The host is untrusted.** Any project member, or GitLab itself, could rewrite or delete a pouch ref. Envelopes are signed and E2E-encrypted, and carry `seq` plus a `prev` hash chain. **Tampering, reordering and replay are detected; deletion is a denial of service, not a compromise.**
+- **GitLab compatibility:** GitLab docs neither confirm nor forbid custom ref namespaces (see RESEARCH §C). `diplomat doctor` probes the remote by pushing, fetching and deleting a test ref. If custom refs are rejected, the namespace switches to branches `diplomat/pouch/<deviceId>`, pushed with `-o ci.skip`. That namespace is configurable per repo. Pouch commits use the developer's own git identity and are git-signed when the developer has signing configured, so that GitLab push rules (author email, signed commits) pass.
 - **Transport interface** `IPouchTransport { Publish, Fetch }` keeps the door open for a relay or chat channel later. The MVP ships only `GitPouch`.
 
 ## 4. Identity, pairing, trust
