@@ -120,3 +120,8 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Decision:** All 11 review findings were fixed except one accepted denial-of-service item (`SECURITY_REVIEW.md`). Notable design changes: unattended ratify exists only in `-tags demo` builds; the envoy may only initial a topic it has local evidence for (a peer-chosen topic label proves nothing); redaction runs after sanitising; proposals must list both sender and receiver as distinct device ids; fences name the sender by display name plus device id prefix, and duplicate display names are refused at pairing; agents cannot run `design record` or `quarantine`.
 - **Why:** These closed the paths where peer-controlled text or labels could influence what an agent sees or what an envoy may settle, and removed a production backdoor.
 - **Still true:** hooks are friction, not a sandbox (see THREAT_MODEL §6).
+
+## D-024 GitLab custom refs verified on gitlab.com (updates D-004)
+- **Evidence (2026-11-25):** on a private throwaway gitlab.com project (deleted afterwards), `diplomat doctor` pushed and deleted `refs/diplomat/doctor/*`; two identities paired and exchanged a presence beacon (force-updated ref) and an intent via `refs/diplomat/pouch/*` and `refs/diplomat/presence/*`; Dana received both, fenced; the fallback prefix `refs/heads/diplomat` also passed `doctor`. The refs did not appear as branches.
+- **Decision:** keep `refs/diplomat/*` as the default. The branch-namespace fallback stays as the documented escape hatch.
+- **Still unverified:** self-managed GitLab, push rules (signed commits, author email, secret detection), protected refs.
