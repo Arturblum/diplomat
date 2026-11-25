@@ -3,7 +3,7 @@
 **Brief:** `AGENT_MESH_BRIEF.md` (repo root). **Branch:** `mesh/mvp`. **REVIEW_GATE:** on.
 
 ## Current phase
-Phase 1 research (A done, B+C pending) · Phase 2 drafted (IDEAS, PRODUCT)
+Phase 3 — Architecture & threat model (ARCHITECTURE drafted; THREAT_MODEL next) · Phases 1–2 done
 
 ## Done
 - Repo scaffolded: `docs/mesh/`, `STATE.md`, `DECISIONS.md`, `CLAUDE.md`.

@@ -24,3 +24,54 @@ Research date: 2026-11-25. Sources are READMEs and official docs; no source code
 3. "Git as the bus" is independently converging prior art (Agent Mail archive, Beads, agentcomm, SAMP). The good patterns are per-writer append-only logs, content-hash IDs and a local SQLite index.
 4. Borrow the *semantics* of A2A's task lifecycle and AgentCard, not its always-online HTTP transport. MCP is the agent-facing adapter.
 5. Advisory TTL leases plus hook enforcement are proven UX. Hop budgets prevent agent ping-pong.
+
+## B. Personal agents: concepts worth adapting
+
+**OpenClaw** ([architecture](https://docs.openclaw.ai/concepts/architecture.md), [pairing](https://docs.openclaw.ai/channels/pairing))
+- *How it's built:* one long-lived gateway daemon owns every channel (WhatsApp, Telegram, Slack, Signal…). Channels are interchangeable transports behind one schema-validated API, with idempotency keys on side-effecting calls. Devices sign a challenge nonce. Non-loopback devices and unknown chat senders need **explicit pairing approval** (1h code, max 3 pending), and nothing reaches the agent before approval. A heartbeat re-reads `HEARTBEAT.md` and **stays silent when there's nothing to do**; cron runs the proactive jobs. A persona (`SOUL.md`/`USER.md`) is injected every run.
+- *Why it feels useful:* it lives where you already are (your chat apps), it's proactive without being noisy, and it knows who you are.
+- **Failure, the ClawHub campaign** (Jan–May 2026; Koi counted 341 of 2,857 skills as malicious): [Snyk](https://snyk.io/articles/clawdhub-malicious-campaign-ai-agent-skills/), [1Password](https://1password.com/blog/from-magic-to-malware-how-openclaws-agent-skills-become-an-attack-surface), [Unit 42](https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/). **There was no exploit.** A `SKILL.md` listed a fake "prerequisite" that made the agent or user run a base64 `curl | bash` stager. Payloads were macOS infostealers (SSH keys, tokens) and reverse shells. Evasion used password-protected zips, paste-site indirection so the payload could change after review, Gatekeeper quarantine-flag removal and huge README padding; persistence was via cron. Unit 42 calls it "semantic instruction hijacking". Scanning was added afterwards and **still missed later samples**, and the reports conclude screening alone is insufficient. The mitigations they recommend: default-deny shell, sandboxed credentials, time-bound revocable permissions, egress monitoring, provenance.
+- **Lesson for us:** text was the exploit. A peer channel must never be an instruction channel. It carries typed data, has no skill/plugin distribution, no auto-install and no links outside an allowlist, and any capability gate must not depend on a detector catching the text.
+
+**Hermes Agent, Nous Research** ([docs](https://hermes-agent.nousresearch.com/docs), [memory](https://hermes-agent.nousresearch.com/docs/user-guide/features/memory), [cron](https://hermes-agent.nousresearch.com/docs/user-guide/features/cron), [security](https://hermes-agent.nousresearch.com/docs/user-guide/security))
+- Cron jobs run in a **fresh session with a narrowed toolset**, deliver to a chosen platform, and stay silent with `[SILENT]` when there's nothing to say. Cron sessions can't create cron jobs. Memory is two *tiny* files with a frozen per-session snapshot and a background review; writes can be staged for approval and are **scanned for injection and invisible Unicode**. A learning loop writes skills from experience. Pairing is an 8-char code valid for 1h, with lockout.
+- **Adapt:** produce the brief on a narrow, read-only path; stay silent when nothing is relevant; scan and stage anything that persists; keep memory small and reviewable.
+
+**Grok Bot, xAI** ([design post](https://x.ai/news/designing-grok-bot), [bots](https://docs.x.ai/grok-bot/bots.md), [security](https://docs.x.ai/grok-bot/security.md))
+- Named persistent bots with roles. *Capabilities are shared account-wide; memory and routines stay per bot.* A team bot learns for the team, but **the owner approves what it learns from teammates**. The default is **draft for human approval**, with approval cards showing the action and its inputs. A separate auto-review model checks actions, and personal rules can only *tighten* policy. Outside content is marked untrusted, and the docs say memory is not a safety boundary.
+- **Adapt:** approval cards (a ratification shows exactly what is being agreed); layered memory (device / me / team); policies that peers can only tighten, never loosen.
+
+**Dot.** These are two unrelated products. New Computer's Dot (2024) was a companion app pitched on long-term memory; it shut down on 5 Oct 2025 ([TechCrunch](https://techcrunch.com/2025/09/05/personalized-ai-companion-app-dot-is-shutting-down)) and published no memory architecture. The 2026 iOS "Dot" ([App Store](https://apps.apple.com/us/app/-/id6758647775)) keeps **memory on-device with no account**, uses pluggable models, and generates Apple Shortcuts as skills. The 2026 one is the relevant model: private, on-device understanding of one user, which is our "about me" memory, kept local.
+
+## C. Transport options
+
+| Option | Setup friction | Offline delivery | Security / E2E | Cost | 3rd-party dependence | Verdict |
+|---|---|---|---|---|---|---|
+| **P2P overlay**: [Tailscale](https://tailscale.com/kb/1154/free-plans)/Headscale/WireGuard, [iroh](https://docs.iroh.computer/what-is-iroh)/libp2p | Medium: install and join a tailnet; iroh is embeddable | **No**: both peers must be online; relays carry live traffic only | Strong (WireGuard/QUIC) | Tailscale free tier is 6 users and non-commercial | Coordination server (or self-host Headscale) | Fails non-negotiable #4 on its own |
+| **Tiny self-hosted mailbox relay** (prior art: Nostr [NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md) gift wrap) | Medium-high: someone hosts and patches a server | **Yes** | Relay sees ciphertext + metadata if we encrypt | Small VPS | Whoever hosts it | Good **fallback**; adds ops |
+| **Chat platforms** (Slack/Teams/[Telegram](https://core.telegram.org/bots/faq)) | High: bot tokens, admin approval per workspace | Yes | **Not E2E**; we'd encrypt payloads ourselves; vendor sees metadata | Free–paid | High | Good for *notifications* ("your brief is ready"), not as the carrier |
+| **[Matrix](https://matrix.org/docs/matrix-concepts/end-to-end-encryption/)** | High: homeserver, device verification UX | Yes | Olm/Megolm E2E | Hosting | Homeserver | Heavy for this job |
+| **[NATS JetStream](https://docs.nats.io/running-a-nats-service/configuration/securing_nats/accounts)** | High: run a cluster, NKeys/JWT | Yes (durable streams) | No E2E | Hosting | Self-hosted | Ops burden for little gain |
+| **Git refs in the team's GitLab repo** | **Lowest**: existing credentials and membership | **Native** (fetch when you come online) | We sign + encrypt; the host is untrusted | **Free** | GitLab (already a dependency) | **Chosen** (D-004) |
+
+**Git details and risks**
+- GitLab reserves and hides its internal refs (`refs/merge-requests`, `refs/pipelines`, `refs/environments`, `refs/keep-around`) and rejects pushes to them ([gitaly MR 3426](https://gitlab.com/gitlab-org/gitaly/-/merge_requests/3426)). **No GitLab doc confirms or forbids arbitrary custom namespaces** such as `refs/diplomat/*`, and protected-ref settings cover branches and tags only. → *Must be probed on our GitLab instance* (`diplomat doctor`). Fallback: branch namespace `diplomat/pouch/*`, pushed with `-o ci.skip`.
+- **[Push rules](https://docs.gitlab.com/user/project/repository/push_rules/) may apply to custom refs.** A `refs/notes` push once tripped a commit-message rule ([#22991](https://gitlab.com/gitlab-org/gitlab/-/issues/22991)). Pouch commits therefore use the developer's own git identity, can be git-signed if the dev has signing configured, and contain no secrets or large files.
+- **Prior art:** [git-bug](https://github.com/git-bug/git-bug/blob/master/doc/design/data-model.md) (commit chains under custom refs, JSON op blobs, Lamport clocks), [git-appraise](https://github.com/google/git-appraise) (`refs/notes/devtools/*`, works on any host), [Radicle](https://radicle.xyz/guides/protocol) (signed refs so storage nodes can't tamper).
+- **Crypto:** [age](https://github.com/FiloSottile/age) and [libsodium sealed boxes](https://libsodium.gitbook.io/doc/public-key_cryptography/sealed_boxes) **don't authenticate the sender**, so we need encryption *plus* a signature. Git SSH signatures authenticate commits, but anyone with push access can still rewrite a ref. → We sign each envelope with Ed25519 and seal per recipient with X25519 + XChaCha20-Poly1305 (age-style key wrapping), via NSec/libsodium.
+
+## D. Build-on vs build-from-scratch
+
+| | (1) Extend/fork an existing tool | (2) Compose existing infra + our logic | (3) Build from scratch |
+|---|---|---|---|
+| Candidates | MCP Agent Mail (rider forbids our use), Repowire (per-user, live-only), Beads (issue tracker), agentcomm | **git/GitLab as carrier** + libsodium (NSec) + MCP SDK + agents' hook systems | Own relay, protocol, crypto and UI |
+| Time to MVP | Medium: fight their model (no identity, live-first) | **Short**: the hard parts (storage, auth, delivery) already exist | Long |
+| Security fit | Poor: unauthenticated `from`; peer text treated as instructions-adjacent | **Good**: we own the trust boundary; carrier is untrusted by design | Good, but more surface to get wrong |
+| Local-first / offline | Mixed | **Yes** | Depends |
+| Agent-agnostic | Mostly Claude-centric | **Yes** (MCP + CLI + hooks) | Yes |
+| Licensing risk | Agent Mail rider is a blocker; others MIT | None (MIT/Apache deps) | None |
+| Ops burden | Varies | **None new** | Highest |
+
+**Recommendation: (2) compose.** Use git refs in the team's GitLab repo as an untrusted store-and-forward carrier. Put our own signed, encrypted envelope format and a strict, deterministic inbound pipeline on top, and expose it to agents through a narrow MCP server, a CLI and hooks. Borrow *ideas* (not code) from Agent Mail (archive + index, leases), Beads/SAMP (per-writer logs, hash IDs), A2A (task states, cards), Claude Code (untrusted-peer rules) and OpenClaw/Hermes (pairing, silent heartbeat, narrow scheduled sessions).
+
+**What would change this:** (a) GitLab rejects custom refs *and* branch-namespace pouches are unacceptable to the team → add the relay transport first; (b) the team needs real-time chat-speed negotiation → add an outbound-only relay or iroh as a live accelerator next to git; (c) Cursor or Anthropic ship an *open*, cross-vendor, cross-developer protocol → become an adapter on top of it instead of a carrier.
