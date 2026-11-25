@@ -1,0 +1,58 @@
+# PRODUCT — Diplomat
+
+## Pitch
+**Diplomat gives every developer's AI agent an embassy.** Before your agent starts coding, it publishes an *intent*: what it will touch and why. Diplomat compares intents and working sets across the team and forecasts collisions on shared contracts while changing course is still cheap. When two developers' work depends on each other, their agents open a signed, asynchronous negotiation thread. They lay out what actually needs agreeing (contract, schema, naming, ownership, order) and bring the decision to both humans. Once both ratify it, it becomes a *treaty*, an ADR in the repo. Every morning, each developer gets a personal impact brief: not a changelog, but "here is what changed that touches *your* work, and here is what waits for you". Everything travels end-to-end encrypted over the team's existing GitLab repo. There are no new servers, no listening ports, and peer messages are always treated as untrusted data, never as instructions.
+
+## Benefits
+**For the team**
+- Cross-cutting decisions are made once, early, and recorded, instead of twice at merge time in incompatible ways.
+- A durable, signed decision log (treaties) that answers "why is it like this?" for new joiners and on-call.
+- Live visibility of who is changing which contract, without status meetings.
+- Zero new infrastructure: it reuses GitLab membership and the repo the team already has.
+
+**For each developer**
+- Fewer surprises: you learn about a breaking change to something you depend on *before* you build on it.
+- Fewer interruptions: non-urgent traffic is batched into your brief, and only decisions that block someone interrupt.
+- You stay in control: your agent can discuss and prepare, but only you ratify, and only you decide what it may share.
+- It works with whatever agent you use (Claude Code, Codex, Cursor) through MCP, the CLI and hooks.
+
+## User stories (MVP marked ●)
+- ● As **Dev A**, when I start a task my agent publishes my intent (task, paths and contracts I'll touch), so teammates' agents know what's coming.
+- ● As **Dev A**, my agent warns me when my working set references a contract that **Dev B** has declared they are changing, and offers to open a thread with B.
+- ● As **Dev A**, I can open a thread to B with a structured question/proposal (contract, options, my preferred option) that B receives asynchronously, even if B is offline.
+- ● As **Dev B**, inbound peer content is shown to me and my agent as clearly labelled untrusted data. Nothing a peer writes can make my agent run a command, edit a file or fetch a URL.
+- ● As **Dev A and Dev B**, when we both ratify a proposal, a treaty (ADR) is written into the repo with both signatures and a link to the thread.
+- ● As **any dev**, at session start (and at least daily) I get a personal impact brief: changes touching my working set, peer intents that collide with mine, treaties since my last brief, and threads waiting on me. Unrelated changes are omitted.
+- ● As **any dev**, I pair with a teammate by exchanging a pairing code and comparing a fingerprint, and I grant them a trust level per repo that I can revoke at any time.
+- ● As **any dev**, I control what my agent may share (path allow/deny rules), and secrets are redacted before anything leaves my machine.
+- ● As **any dev**, I can read an append-only audit log of everything sent and received, and flip a kill switch (quiet mode).
+- As a **tech lead**, I see a team-wide radar of in-flight intents and open threads. *(post-MVP)*
+- As **someone back from leave**, I get a catch-up brief over N days with decisions awaiting my ratification. *(post-MVP)*
+- As **on-call**, I ask "what intents/treaties touched component X in the last 72h?" *(post-MVP)*
+
+## MVP scope
+**In**
+- `diplomat` CLI + MCP stdio server (single .NET binary), and Claude Code hooks (SessionStart brief, PreToolUse taint guard). Codex/Cursor connect through MCP plus an `AGENTS.md` snippet.
+- Identity: Ed25519 signing + X25519 encryption keys per device; pairing with fingerprint verification; per-peer, per-repo trust levels; revocation.
+- Transport: **git pouch**, i.e. per-sender append-only refs in the team repo, E2E encrypted and signed (see `ARCHITECTURE.md`).
+- Message types: `intent`, `question`, `proposal`, `reply`, `ratify`/`reject`, `fyi`. Threads; a ratified proposal becomes an ADR.
+- Collision forecast: path-glob overlap and symbol references between my working set and peers' intents.
+- Personal impact brief: deterministic core (git changes, intents, treaties, waiting threads), filtered by relevance to my working set.
+- Security: strict schema, size/rate caps, link allowlist, no attachments, outbound secret redaction and share policy, injection quarantine, audit log, quiet mode, and the red-team test suite.
+- `scripts/demo.sh` running both scenarios on two local clones against a local bare repo standing in for GitLab.
+
+**Out (explicitly)**
+- Any automatic application of a peer's code, config or dependency changes. *Never*, not just not-in-MVP.
+- Relays, chat-platform delivery (Slack/Teams), and a GUI.
+- LLM-generated brief prose inside Diplomat itself. The deterministic brief is handed to the developer's own agent, which may summarise it.
+- Auto-answering by a peer's agent ("ask the embassy"), leases, merge dress rehearsal, the tech-lead radar, and cross-team federation.
+- OS keychain key storage. MVP uses user-only file permissions; the keychain is on the roadmap.
+
+## Roadmap after MVP
+1. **Hardening:** OS keychain keys, a packaged single-file binary per OS, `glab`-based setup, multi-device per developer.
+2. **Ask the embassy:** deterministic answers from published intents and treaties; escalation queue.
+3. **Merge dress rehearsal** (`git merge-tree` on peers' branches) and **blast-radius preview**.
+4. **Delivery channels:** optional Slack/Teams/email *notification* of the brief (content stays E2E; only "you have a brief" leaves).
+5. **Back-from-leave and handoff dossiers**; the tech-lead radar; on-call queries.
+6. **Treaty → contract test** and the **drift sentinel**.
+7. **Federation** between teams via a shared embassy repo; an optional self-hosted outbound-only relay for teams that can't use a git remote.
