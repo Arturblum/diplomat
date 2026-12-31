@@ -96,7 +96,7 @@ Details: [docs/mesh/THREAT_MODEL.md](docs/mesh/THREAT_MODEL.md). Design: [docs/m
 
 ## Known limitations
 
-- **Verified only on macOS (Intel)**: the code cross-compiles for Windows, Linux and macOS arm64, but tests, the demo and the hooks have not been run on those systems. `scripts/demo.sh` needs bash.
+- **Verified on macOS and Linux only**: the tests and the demo pass on macOS (Intel and Apple Silicon) and on Linux (CI). The code cross-compiles for Windows, but nothing has been run there. `scripts/demo.sh` needs bash.
 - **GitLab: verified on gitlab.com (SaaS) only.** A real run (private throwaway project, since deleted) showed GitLab accepts, force-updates and deletes `refs/diplomat/*`; pairing, a beacon and an intent were delivered between two identities through it, and the fallback namespace (`diplomat policy --remote-prefix refs/heads/diplomat`) also worked. **Not tested:** self-managed GitLab, and projects with push rules (required signed commits, author-email rules, secret detection) or protected-ref settings. Run `diplomat doctor` on your own project first.
 - **The Claude envoy brain was live-tested only lightly**: one short negotiation with the cheapest model (the `DIPLOMAT_LIVE=1` test). Its isolation flags and parser are also unit-tested. It is not tested across models or long negotiations; the scripted envoy drives the demo and tests.
 - **Claude Code hooks follow the documented hook JSON but were not run inside a live Claude Code session**; the `additionalContext` fields in particular should be checked against your Claude Code version.

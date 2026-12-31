@@ -8,7 +8,7 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Decision:** **Diplomat** (CLI `diplomat`). Light metaphor where it helps: the encrypted git transport is the *pouch*; pairing is *accreditation*; a recorded agreement is a *treaty* (an ADR). User-facing commands stay plain English.
 - **Why:** Matches the repo; diplomacy is the right analogy — agents represent their principals, negotiate, but cannot sign for them. Folder stays `docs/mesh/` as the brief requires.
 
-## D-002 Work on branch `mesh/mvp`, commit at milestones, don't push
+## D-002 Work on branch `mesh/mvp`, commit at milestones, don't push (*superseded by D-028*)
 - **Context:** Brief asks for milestone commits; repo is fresh on `main`.
 - **Decision:** All work on `mesh/mvp`; no pushes (pushing is outside-repo and the user didn't ask).
 - **Why:** Keeps `main` clean until the human reviews; nothing irreversible.
@@ -149,3 +149,9 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 - **Context:** The same review found that the envoy was given *all* of the developer's design items, including unconfirmed ones written by an agent. Such a note counted as the "local evidence" of D-023, so an agent could record a note and an envoy could then initial an accord on that topic. A test reproduced it.
 - **Decision:** The envoy gets the same items a peer may see: confirmed, and not `exploring` unless the share policy allows it. Without one (or an accepted ADR), it escalates.
 - **Why:** D-022 says an agent's note is not the developer's word until confirmed. Arguing it to a peer also shares it. The local forecast still uses unconfirmed items, because it never leaves the machine.
+
+## D-028 Small PRs into `main`, squash-merged (supersedes D-002)
+- **Context:** The MVP is finished, and `mesh/mvp` was moved to `main` with all its commits, so the build order stays visible. The GitHub repository was renamed from `agent-diplomat` to `diplomat`.
+- **Decision:** Each change gets a short-lived branch and a PR into `main`. GitHub allows only squash merges and deletes the branch afterwards. The tag `mvp-history` marks the MVP with its original commits.
+- **Why:** For small changes, one commit per PR is easier to read and revert than the steps in between.
+- **Not changed:** the Go module path is still `github.com/Arturblum/agent-diplomat`. GitHub redirects it; renaming it touches every import, so it is a change of its own. Don't create a new repository under the old name: that breaks the redirect.
