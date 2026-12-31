@@ -1,6 +1,6 @@
 # STATE — read this first every session
 
-**Brief:** `AGENT_MESH_BRIEF.md` (repo root). **Branch:** `mesh/mvp` (nothing pushed). **REVIEW_GATE:** on, passed ("continue" received).
+**Brief:** `AGENT_MESH_BRIEF.md` (repo root). **Branch:** `main`, through squash-merged PRs (D-028). **REVIEW_GATE:** on, passed ("continue" received).
 
 ## Current phase
 **Phase 5 — verify & hand off.** Phases 1–4 are done. The independent security review is done and its findings are fixed (`SECURITY_REVIEW.md`); a first live Claude envoy run passed. A two-axis code review (standards + spec) is done and its findings are fixed (D-025).
@@ -19,10 +19,10 @@
 ## Next 3 steps
 1. Run `diplomat doctor` on the team's real GitLab project (gitlab.com SaaS verified with a throwaway project; self-managed and push rules are not).
 2. Check the hooks inside a real Claude Code session (not done).
-3. Human actions: optionally enable GitHub push protection; decide on pushing `mesh/mvp` / opening a PR. (Owner decided to KEEP `AGENT_MESH_BRIEF.md` in the history; note it contains personal context, so revisit if the repo becomes public.)
+3. Human actions: optionally enable GitHub push protection. (Owner decided to KEEP `AGENT_MESH_BRIEF.md` in the history; note it contains personal context, so revisit if the repo becomes public.)
 
 ## Open questions (for the human; none blocking)
-- Enable GitHub push protection on `Arturblum/agent-diplomat` (server-side secret block)? Owner-only repo setting.
+- Enable GitHub push protection on `Arturblum/diplomat` (server-side secret block)? Owner-only repo setting.
 
 ## Not done / known gaps (also in README "Known limitations")
-Sending side can reuse a sequence number if the process dies between the git commit and saving its own chain state (D-026); Git `post-commit` beacon hooks; automatic scheduler install; Codex/Cursor hook integration and envoy adapter; OS keychain; untested on Windows/Linux (compiles); GitLab verified on gitlab.com only (not self-managed, not push rules); live Claude Code hook behaviour unverified (the Claude envoy was live-tested once).
+Sending side can reuse a sequence number if the process dies between the git commit and saving its own chain state (D-026); Git `post-commit` beacon hooks; automatic scheduler install; Codex/Cursor hook integration and envoy adapter; OS keychain; untested on Windows (compiles); tests and demo pass on Linux in CI; GitLab verified on gitlab.com only (not self-managed, not push rules); live Claude Code hook behaviour unverified (the Claude envoy was live-tested once).
