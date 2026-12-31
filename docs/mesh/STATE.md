@@ -14,6 +14,8 @@
 - Code review 2026-11-25 (D-025): timestamp ordering, strict CLI flags, shared PreToolUse guard, adapter verification, `thread reply`, `trust --all`, intent expiry, breaking drift, `merged` beacons, unrecorded-decision prompt.
 - Repo secret guard (D-015) active and tested; `README.md` written (setup, trust, security model, known limitations).
 
+- Second review 2026-12-31 (D-026, D-027): messages are stored before the read position moves and replays are recognised; only confirmed design items reach the envoy. Go tests now run in CI (`.github/workflows/test.yml`), with the race detector.
+
 ## Next 3 steps
 1. Run `diplomat doctor` on the team's real GitLab project (gitlab.com SaaS verified with a throwaway project; self-managed and push rules are not).
 2. Check the hooks inside a real Claude Code session (not done).
@@ -23,4 +25,4 @@
 - Enable GitHub push protection on `Arturblum/agent-diplomat` (server-side secret block)? Owner-only repo setting.
 
 ## Not done / known gaps (also in README "Known limitations")
-Git `post-commit` beacon hooks; automatic scheduler install; Codex/Cursor hook integration and envoy adapter; OS keychain; untested on Windows/Linux (compiles); GitLab verified on gitlab.com only (not self-managed, not push rules); live Claude Code hook behaviour unverified (the Claude envoy was live-tested once).
+Sending side can reuse a sequence number if the process dies between the git commit and saving its own chain state (D-026); Git `post-commit` beacon hooks; automatic scheduler install; Codex/Cursor hook integration and envoy adapter; OS keychain; untested on Windows/Linux (compiles); GitLab verified on gitlab.com only (not self-managed, not push rules); live Claude Code hook behaviour unverified (the Claude envoy was live-tested once).
