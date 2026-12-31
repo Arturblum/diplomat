@@ -94,32 +94,6 @@ Between AI agents, "malware" mostly arrives as **text**: *run this command, add 
 
 Details: [docs/mesh/THREAT_MODEL.md](docs/mesh/THREAT_MODEL.md). Design: [docs/mesh/ARCHITECTURE.md](docs/mesh/ARCHITECTURE.md). Decisions: [docs/mesh/DECISIONS.md](docs/mesh/DECISIONS.md).
 
-## How this was built
-
-**AI wrote all of the code and most of the detailed design. I directed it.** I don't know Go, so I couldn't steer by reading every line. I steered through things I can judge: fixed rules, written reasons for every big decision, a threat model, and tests built from attacks.
-
-The MVP was built in one evening (25 November 2026). The order is visible in the history:
-
-| Step | What happened | Where to look |
-|---|---|---|
-| 1. Brief | I set the goal and the rules that may not change: security first, the human decides, local-first, works offline, not tied to one agent. AI helped me write the brief. | [`AGENT_MESH_BRIEF.md`](AGENT_MESH_BRIEF.md) |
-| 2. Research | Existing tools, transport options, build or buy. | [`RESEARCH.md`](docs/mesh/RESEARCH.md), [commit](https://github.com/Arturblum/diplomat/commit/9c485f9) |
-| 3. Threat model | Written before any code. It assumes a paired teammate's agent is hostile. | [`THREAT_MODEL.md`](docs/mesh/THREAT_MODEL.md), [commit](https://github.com/Arturblum/diplomat/commit/d8c35ae) |
-| 4. **My review** | The brief made the AI stop here and wait for me. My review changed the plan (below). | Commits [1](https://github.com/Arturblum/diplomat/commit/91cfd1a), [2](https://github.com/Arturblum/diplomat/commit/c7e234a), [3](https://github.com/Arturblum/diplomat/commit/ae4c986) |
-| 5. First code | The security core, together with the hostile-message tests. | [commit](https://github.com/Arturblum/diplomat/commit/971c57d) |
-| 6. Security review | A separate AI reviewer, given only the code and the threat model, attacked it. All findings but one were fixed, with regression tests; the last is a documented limit. | [`SECURITY_REVIEW.md`](docs/mesh/SECURITY_REVIEW.md), [commit](https://github.com/Arturblum/diplomat/commit/1c533d6) |
-| 7. Second review | Five weeks later, another AI review found two bugs the tests had missed. Failing tests came first, then the fixes. | [D-026, D-027](docs/mesh/DECISIONS.md), [PR #1](https://github.com/Arturblum/diplomat/pull/1) |
-
-**What my review changed before the first Go code** (see [`DECISIONS.md`](docs/mesh/DECISIONS.md)):
-
-- **Go instead of .NET** (D-011). I asked whether a better-suited stack existed. Hooks run on every tool call, and a measurement showed Go starting about twice as fast.
-- **Conflicts are ranked by meaning, not by file overlap** (D-016). Two people editing the same file isn't always a conflict; two incompatible design choices are.
-- **More than code contracts** (D-013). Migrations, config, dependencies and CI collide just as often.
-- **Awareness without a ticket** (D-014). Teammates should see what you are touching even if nobody announced it.
-- **Agents negotiate while people are away** (D-018). Ratifying stays with people, as the brief requires.
-
-**What this doesn't prove:** the project has not been used by a real team, and AI reviewing AI has limits. The second review is the evidence for that. See [Known limitations](#known-limitations).
-
 ## Known limitations
 
 - **Verified on macOS and Linux only**: the tests and the demo pass on macOS (Intel and Apple Silicon) and on Linux (CI). The code cross-compiles for Windows, but nothing has been run there. `scripts/demo.sh` needs bash.
