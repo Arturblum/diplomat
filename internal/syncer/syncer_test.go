@@ -282,3 +282,41 @@ func TestDenyWordsSurviveZeroWidthSplit(t *testing.T) {
 		t.Fatal("a zero-width-split deny word passed")
 	}
 }
+
+// A full disk (or any store failure) must only delay messages: once it clears, the next sync delivers
+// everything, in order, without a sequence gap.
+func TestStoreFailureOnlyDelaysDelivery(t *testing.T) {
+	w := testkit.New(t, nil)
+	w.Pair(t, message.TrustNegotiate)
+	a, b := w.A, w.B
+	for _, body := range []string{"one", "two", "three"} {
+		m := testkit.Msg(message.TypeFYI)
+		m.Body = body
+		if _, err := a.Sender.Send(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	inbox := filepath.Join(b.Repo.Dir, "inbox.jsonl")
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	if err := os.WriteFile(inbox, nil, 0o400); err != nil { // readable, not writable
+		t.Fatal(err)
+	}
+	rep := b.Sync(t)
+	if rep.Count(inbound.Failed) != 1 || len(rep.Outcomes) != 1 {
+		t.Fatalf("want one failure and the rest of the chain left for later, got %+v", rep.Outcomes)
+	}
+	if err := os.Chmod(inbox, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if rep := b.Sync(t); rep.Count(inbound.Delivered) != 3 {
+		t.Fatalf("want 3 delivered after recovery, got %+v", rep.Outcomes)
+	}
+	in, _ := b.Repo.Inbox()
+	if len(in) != 3 || in[0].Msg.Body != "one" || in[2].Msg.Body != "three" {
+		t.Fatalf("unexpected inbox: %+v", in)
+	}
+}

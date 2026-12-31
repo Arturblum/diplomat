@@ -24,6 +24,7 @@ const (
 	Dropped     = "dropped"
 	Duplicate   = "duplicate"
 	NotForMe    = "notforme"
+	Failed      = "failed" // valid, but it could not be stored: the cursor stays put and the next sync retries
 )
 
 // Outcome describes what happened to one envelope.
@@ -68,7 +69,11 @@ func (p *Pipeline) drop(from, reason string) Outcome {
 //	size cap → strict header → ref owner == sender → known & paired sender → signature →
 //	seq/prev chain → addressed to me → trust ≥ observe → rate cap → decrypt → strict inner schema →
 //	inner/outer agree → sanitise + grammars → trust gate by type → injection heuristics →
-//	deliver | quarantine → audit
+//	deliver | quarantine → advance cursor → audit
+//
+// The cursor moves only once the message is on disk or was refused on purpose (D-026). Dying in
+// between replays the envelope, and the replay is recognised by its id: delivery is at-least-once,
+// storage is once.
 func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 	env, err := envelope.Decode(raw)
 	if err != nil {
@@ -113,9 +118,33 @@ func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 		}
 		cur.PresenceSeq = env.Seq
 	}
-	// The envelope is authentic and in order, so the cursor advances even if a later check drops it.
-	cursors[env.From] = cur
-	_ = p.Repo.SaveCursors(cursors)
+	// The envelope is authentic and in order. From here on every path either settles it (the cursor
+	// moves past it) or fails without moving the cursor, so that the next sync tries again.
+	id := env.ID
+	var counted []string // rate counters this envelope used; given back if it has to be retried
+	fail := func(what string, err error) Outcome {
+		for _, k := range counted {
+			p.Repo.RateUndo(k)
+		}
+		p.Repo.Audit("store-failed", fmt.Sprintf("from=%s id=%.12s %s: %v (will retry)", env.From, id, what, err))
+		return Outcome{Status: Failed, Reason: what + ": " + err.Error(), ID: id}
+	}
+	settle := func(o Outcome) Outcome {
+		cursors[env.From] = cur
+		if err := p.Repo.SaveCursors(cursors); err != nil {
+			return fail("cannot save the read position", err)
+		}
+		return o
+	}
+	refuse := func(reason string) Outcome { return settle(p.drop(refDevice, reason)) }
+
+	stored, err := p.Repo.HasMessage(id)
+	if err != nil {
+		return fail("cannot read stored messages", err)
+	}
+	if stored { // by a run that died before it could move the cursor
+		return settle(Outcome{Status: Duplicate, ID: id})
+	}
 
 	mine := false
 	for _, t := range env.To {
@@ -124,37 +153,38 @@ func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 		}
 	}
 	if !mine {
-		return Outcome{Status: NotForMe, ID: env.ID}
+		return settle(Outcome{Status: NotForMe, ID: id})
 	}
 	level := peer.Trust[p.RepoID]
 	if level < message.TrustObserve {
-		return p.drop(refDevice, "peer is blocked in this repository")
+		return refuse("peer is blocked in this repository")
 	}
 	set := p.Repo.Settings()
+	counted = append(counted, "peer:"+env.From)
 	if n := p.Repo.RateAdd("peer:"+env.From, p.now()); n > set.Share.MaxPerPeerDay {
-		return p.drop(refDevice, "per-peer rate cap exceeded")
+		return refuse("per-peer rate cap exceeded")
 	}
 
 	pt, err := envelope.Open(env, p.Dev)
 	if err != nil {
-		return p.drop(refDevice, err.Error())
+		return refuse(err.Error())
 	}
 	m, err := message.Parse(pt)
 	if err != nil {
-		return p.drop(refDevice, err.Error())
+		return refuse(err.Error())
 	}
 	if m.From != env.From || m.Repo != env.Repo || !sameRecipients(m.To, env.To, env.From) {
-		return p.drop(refDevice, "inner message disagrees with its envelope")
+		return refuse("inner message disagrees with its envelope")
 	}
 	warnings, err := message.Validate(m, message.Policy{URLHosts: set.Share.URLHosts})
 	if err != nil {
-		return p.drop(refDevice, "invalid message: "+err.Error())
+		return refuse("invalid message: " + err.Error())
 	}
 	if (kind == envelope.KindPresence) != (m.Type == message.TypeBeacon) {
-		return p.drop(refDevice, "message type does not belong on this ref")
+		return refuse("message type does not belong on this ref")
 	}
 	if min := message.TypeMinTrust[m.Type]; level < min {
-		return p.drop(refDevice, fmt.Sprintf("trust %q is too low for a %s message", message.TrustName(level), m.Type))
+		return refuse(fmt.Sprintf("trust %q is too low for a %s message", message.TrustName(level), m.Type))
 	}
 	if m.Type == message.TypeProposal {
 		in := map[string]bool{}
@@ -162,12 +192,14 @@ func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 			in[d] = true
 		}
 		if !in[env.From] || !in[p.Dev.Card.DeviceID] {
-			return p.drop(refDevice, "proposal does not list both its sender and this device as parties")
+			return refuse("proposal does not list both its sender and this device as parties")
 		}
 	}
 	if m.Thread != "" {
-		if n := p.Repo.RateAdd("thread:"+m.Thread+":"+env.From, p.now()); n > set.Share.MaxPerThreadDay {
-			return p.drop(refDevice, "per-thread rate cap exceeded")
+		key := "thread:" + m.Thread + ":" + env.From
+		counted = append(counted, key)
+		if n := p.Repo.RateAdd(key, p.now()); n > set.Share.MaxPerThreadDay {
+			return refuse("per-thread rate cap exceeded")
 		}
 	}
 
@@ -179,19 +211,30 @@ func (p *Pipeline) Process(refDevice, kind string, raw []byte) Outcome {
 		}
 	}
 	reasons = uniq(reasons)
-	id := env.ID
 	if len(reasons) > 0 {
-		_ = p.Repo.AppendHeld(store.Held{ID: id, From: env.From, FromName: peer.Card.Name, TS: p.now().UTC().Format(time.RFC3339), Reasons: reasons, Msg: m})
-		p.Repo.Audit("quarantine", fmt.Sprintf("from=%s type=%s id=%.12s reasons=%v", env.From, m.Type, id, reasons))
-		return Outcome{Status: Quarantined, Reason: fmt.Sprint(reasons), ID: id, Msg: m}
+		err := p.Repo.AppendHeld(store.Held{ID: id, From: env.From, FromName: peer.Card.Name, TS: p.now().UTC().Format(time.RFC3339), Reasons: reasons, Msg: m})
+		if err != nil {
+			return fail("cannot store the held message", err)
+		}
+		o := settle(Outcome{Status: Quarantined, Reason: fmt.Sprint(reasons), ID: id, Msg: m})
+		if o.Status == Quarantined {
+			p.Repo.Audit("quarantine", fmt.Sprintf("from=%s type=%s id=%.12s reasons=%v", env.From, m.Type, id, reasons))
+		}
+		return o
 	}
 	if kind == envelope.KindPresence {
-		_ = p.Repo.SavePresence(store.PresenceRec{From: env.From, FromName: peer.Card.Name, TS: env.TS, Msg: m})
+		err = p.Repo.SavePresence(store.PresenceRec{From: env.From, FromName: peer.Card.Name, TS: env.TS, Msg: m})
 	} else {
-		_ = p.Repo.AppendInbox(store.Record{ID: id, From: env.From, FromName: peer.Card.Name, TS: env.TS, Seen: p.now().UTC().Format(time.RFC3339Nano), Trust: level, Warnings: warnings, Msg: m})
+		err = p.Repo.AppendInbox(store.Record{ID: id, From: env.From, FromName: peer.Card.Name, TS: env.TS, Seen: p.now().UTC().Format(time.RFC3339Nano), Trust: level, Warnings: warnings, Msg: m})
 	}
-	p.Repo.Audit("accept", fmt.Sprintf("from=%s type=%s id=%.12s", env.From, m.Type, id))
-	return Outcome{Status: Delivered, ID: id, Msg: m}
+	if err != nil {
+		return fail("cannot store the message", err)
+	}
+	o := settle(Outcome{Status: Delivered, ID: id, Msg: m})
+	if o.Status == Delivered {
+		p.Repo.Audit("accept", fmt.Sprintf("from=%s type=%s id=%.12s", env.From, m.Type, id))
+	}
+	return o
 }
 
 func sameRecipients(inner, outer []string, from string) bool {

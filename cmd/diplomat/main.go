@@ -377,6 +377,9 @@ func cmdSync(a *app.App, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "offline or remote unreachable: %v\n", rep.FetchError)
 	}
 	fmt.Fprintf(out, "delivered %d, quarantined %d, dropped %d, duplicates %d\n", rep.Count(inbound.Delivered), rep.Count(inbound.Quarantined), rep.Count(inbound.Dropped), rep.Count(inbound.Duplicate))
+	if n := rep.Count(inbound.Failed); n > 0 {
+		fmt.Fprintf(out, "%d could NOT be stored; nothing is lost, the next sync tries again. See `diplomat audit`.\n", n)
+	}
 	return nil
 }
 
