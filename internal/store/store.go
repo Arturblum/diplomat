@@ -69,7 +69,15 @@ func writeJSON(path string, v any) error {
 	return os.Rename(tmp, path)
 }
 
-func appendLine(path string, v any) error {
+// appendLine adds one record. A half-written last line, left by a crash, is closed off first: gluing
+// the new record to it would make both unreadable.
+func appendLine(path string, v any) error { return appendRecord(path, v, false) }
+
+// appendDurable is appendLine that also flushes to disk, so that the read position written next
+// cannot survive a power cut that the record did not.
+func appendDurable(path string, v any) error { return appendRecord(path, v, true) }
+
+func appendRecord(path string, v any, flush bool) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -77,13 +85,30 @@ func appendLine(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	_, err = f.Write(append(b, '\n'))
-	return err
+	b = append(b, '\n')
+	if st, err := f.Stat(); err != nil {
+		return err
+	} else if st.Size() > 0 {
+		last := make([]byte, 1)
+		if _, err := f.ReadAt(last, st.Size()-1); err != nil {
+			return err
+		}
+		if last[0] != '\n' {
+			b = append([]byte{'\n'}, b...)
+		}
+	}
+	if _, err := f.Write(b); err != nil {
+		return err
+	}
+	if flush {
+		return f.Sync()
+	}
+	return nil
 }
 
 func readLines[T any](path string) ([]T, error) {
@@ -379,7 +404,7 @@ type Held struct {
 
 // AppendInbox stores a delivered message.
 func (r *Repo) AppendInbox(rec Record) error {
-	return appendLine(filepath.Join(r.Dir, "inbox.jsonl"), rec)
+	return appendDurable(filepath.Join(r.Dir, "inbox.jsonl"), rec)
 }
 
 // Inbox returns delivered messages (peers').
@@ -389,12 +414,35 @@ func (r *Repo) Inbox() ([]Record, error) {
 
 // AppendHeld stores a quarantined message.
 func (r *Repo) AppendHeld(h Held) error {
-	return appendLine(filepath.Join(r.Dir, "quarantine.jsonl"), h)
+	return appendDurable(filepath.Join(r.Dir, "quarantine.jsonl"), h)
 }
 
 // Held returns quarantined messages.
 func (r *Repo) Held() ([]Held, error) {
 	return readLines[Held](filepath.Join(r.Dir, "quarantine.jsonl"))
+}
+
+// HasMessage reports whether a peer's message was already stored, in the inbox or in quarantine.
+func (r *Repo) HasMessage(id string) (bool, error) {
+	in, err := r.Inbox()
+	if err != nil {
+		return false, err
+	}
+	for _, m := range in {
+		if m.ID == id {
+			return true, nil
+		}
+	}
+	held, err := r.Held()
+	if err != nil {
+		return false, err
+	}
+	for _, h := range held {
+		if h.ID == id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Sent is a message this device sent.
@@ -472,6 +520,17 @@ func (r *Repo) RateAdd(key string, now time.Time) int {
 	m[key] = keep
 	_ = writeJSON(p, m)
 	return len(keep)
+}
+
+// RateUndo takes back the latest event for a key: the message it counted will be tried again.
+func (r *Repo) RateUndo(key string) {
+	p := filepath.Join(r.Dir, "rate.json")
+	m := map[string][]int64{}
+	_ = readJSON(p, &m)
+	if n := len(m[key]); n > 0 {
+		m[key] = m[key][:n-1]
+		_ = writeJSON(p, m)
+	}
 }
 
 // RateCount returns the number of events for key in the last 24h without recording one.

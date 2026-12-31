@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Arturblum/agent-diplomat/internal/envelope"
 	"github.com/Arturblum/agent-diplomat/internal/identity"
 	"github.com/Arturblum/agent-diplomat/internal/inbound"
 	"github.com/Arturblum/agent-diplomat/internal/message"
@@ -60,8 +61,16 @@ func Sync(dev *identity.Device, home *store.Home, repo *store.Repo, repoID strin
 		repo.Audit("sync-fetch-failed", err.Error())
 	}
 	pipe := &inbound.Pipeline{Dev: dev, Home: home, Repo: repo, RepoID: repoID, Now: now}
+	stuck := map[string]bool{} // senders with a message we could not store: the rest of their chain waits
 	for _, it := range items {
-		rep.Outcomes = append(rep.Outcomes, pipe.Process(it.Device, it.Kind, it.Raw))
+		if it.Kind == envelope.KindLog && stuck[it.Device] {
+			continue
+		}
+		o := pipe.Process(it.Device, it.Kind, it.Raw)
+		if it.Kind == envelope.KindLog && o.Status == inbound.Failed {
+			stuck[it.Device] = true
+		}
+		rep.Outcomes = append(rep.Outcomes, o)
 	}
 	rep.PushError = g.Push(dev.Card.DeviceID)
 	if rep.PushError != nil {

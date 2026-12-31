@@ -136,3 +136,16 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
   - Built what the spec asked for and the code lacked: the `thread_reply` MCP tool and `diplomat thread reply`, `trust --all`, intent expiry, breaking drift that interrupts, `state: merged` beacons, and the unrecorded-decision prompt. Deviations are listed in ARCHITECTURE §14.
   - Mandate budget: `maxUsdPerRun` was really a per-call cap and is now `maxUsdPerCall`. A stored mandate with the old key falls back to the default of $0.50. All budget fields can be set from the CLI.
 - **Why:** these were correctness bugs or claims in the docs that the code did not meet.
+
+## D-026 Store first, then move the read position
+- **Context:** A second review (2026-12-31) found that the inbound pipeline saved a sender's cursor *before* storing the message, and ignored storage errors. A crash or a full disk in between lost the message for good, while the audit log and the sync summary said "accepted".
+- **Options:** (a) only swap the two writes; (b) store → recognise replays by envelope id → move the cursor; (c) replace the JSONL files with SQLite transactions.
+- **Decision:** (b). A message that cannot be stored is reported as `failed`, the cursor stays, the rest of that sender's chain waits, and the next sync tries again. A message refused on purpose still moves the cursor, so one bad message cannot block its sender. Inbox and quarantine writes are flushed to disk. A half-written last line is closed off before the next record. A retry gives back the rate counters it used.
+- **Why:** (a) alone would duplicate messages after a crash, glue a retry onto a half-written line, and let retries exhaust the sender's daily cap: each one loses or repeats a message again. (c) solves it too, but D-010's reasons for plain files still hold at this volume.
+- **Cost:** each new envelope scans the stored messages for its id. Fine for dozens of messages a day; revisit together with D-010.
+- **Still open:** the sending side has a narrower version of this (`outbound.Send` commits to git before it saves its own chain state). Dying exactly there makes the next message reuse a sequence number.
+
+## D-027 Only confirmed design items reach the envoy
+- **Context:** The same review found that the envoy was given *all* of the developer's design items, including unconfirmed ones written by an agent. Such a note counted as the "local evidence" of D-023, so an agent could record a note and an envoy could then initial an accord on that topic. A test reproduced it.
+- **Decision:** The envoy gets the same items a peer may see: confirmed, and not `exploring` unless the share policy allows it. Without one (or an accepted ADR), it escalates.
+- **Why:** D-022 says an agent's note is not the developer's word until confirmed. Arguing it to a peer also shares it. The local forecast still uses unconfirmed items, because it never leaves the machine.
