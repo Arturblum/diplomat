@@ -1,0 +1,25 @@
+# Build, vet and test on every push and pull request, including the red-team corpus and the
+# end-to-end demo. The live-model test stays off: it needs DIPLOMAT_LIVE=1 and a paid model.
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l cmd internal)"
+          [ -z "$unformatted" ] || { echo "Run gofmt on:"; echo "$unformatted"; exit 1; }
+      - name: go vet
+        run: go vet ./...
+      - name: go test (with the race detector)
+        run: go test -race ./...
