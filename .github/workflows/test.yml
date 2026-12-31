@@ -20,6 +20,7 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
       - name: gofmt
+        if: matrix.go == '1.27.x' # formatting differs slightly between releases: one of them decides
         run: |
           unformatted="$(gofmt -l cmd internal)"
           [ -z "$unformatted" ] || { echo "Run gofmt on:"; echo "$unformatted"; exit 1; }
