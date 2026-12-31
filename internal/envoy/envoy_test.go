@@ -414,7 +414,7 @@ func TestPermittedLabelWithoutLocalStakeEscalates(t *testing.T) {
 	turn(t, w, a) // position (recommended option)
 	turn(t, w, b) // position (same)
 	rep := turn(t, w, a)
-	if len(rep.Escalations) != 1 || !strings.Contains(rep.Escalations[0], "design item or an accepted ADR") {
+	if len(rep.Escalations) != 1 || !strings.Contains(rep.Escalations[0], "confirmed design item or an accepted ADR") {
 		t.Fatalf("the envoy initialed a topic it has no local stake in: %+v", rep)
 	}
 	for _, th := range threads.Sorted(threads.Build(w.A.ID.Card.DeviceID, mustInbox(a), mustSent(a), names(w))) {

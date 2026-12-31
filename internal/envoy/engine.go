@@ -233,10 +233,10 @@ func (e *Engine) runThread(t *threads.Thread, rep *Report) error {
 			return e.escalate(t, others, "cannot initial: "+why, rep)
 		}
 		// The topic label is chosen by whoever opened the thread, so it proves nothing by itself:
-		// the envoy may only settle a topic my developer has a LOCAL stake in (their own design item,
+		// the envoy may only settle a topic my developer has a LOCAL stake in (their own confirmed design item,
 		// or an accepted ADR on it). A proposal that merely carries a permitted label escalates.
 		if !e.localStake(t.Proposal.Topic) {
-			return e.escalate(t, others, "cannot initial: the topic "+t.Proposal.Topic+" is not one your developer has a design item or an accepted ADR on", rep)
+			return e.escalate(t, others, "cannot initial: the topic "+t.Proposal.Topic+" is not one your developer has a confirmed design item or an accepted ADR on", rep)
 		}
 		if !t.HasOption(act.Option) {
 			return fmt.Errorf("brain chose an unknown option %q", act.Option)

@@ -379,10 +379,12 @@ func (a *App) Instructions() map[string]string {
 	return m
 }
 
-// Engine builds the envoy engine with the chosen brain.
+// Engine builds the envoy engine with the chosen brain. It gets only the design items the developer has
+// approved for sharing: an agent's unconfirmed note is not the developer's word, so it may neither be
+// argued to a peer nor serve as the local evidence that permits initialing (D-022, D-023, D-027).
 func (a *App) Engine(brain envoy.Brain) *envoy.Engine {
 	return &envoy.Engine{Dev: a.Dev, Home: a.Home, Repo: a.Repo, Sender: a.Sender, Brain: brain, Mandate: a.Mandate(),
-		ADRs: a.ADRs(), Specs: a.Specs(), MyItems: a.MyItems(false), Instructions: a.Instructions(), Now: a.Now}
+		ADRs: a.ADRs(), Specs: a.Specs(), MyItems: a.MyItems(true), Instructions: a.Instructions(), Now: a.Now}
 }
 
 // RunEnvoy syncs, lets the envoy act on every thread waiting for it once, and syncs again.

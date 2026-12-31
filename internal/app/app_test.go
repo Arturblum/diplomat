@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Arturblum/agent-diplomat/internal/app"
+	"github.com/Arturblum/agent-diplomat/internal/envoy"
 	"github.com/Arturblum/agent-diplomat/internal/mcpserver"
 	"github.com/Arturblum/agent-diplomat/internal/message"
 	"github.com/Arturblum/agent-diplomat/internal/testkit"
@@ -342,5 +343,66 @@ func TestMCPToolSurface(t *testing.T) {
 	}
 	if shown, _ := dana.RenderThread(th); !strings.Contains(shown, "⟦UNTRUSTED PEER CONTENT ") || !strings.Contains(shown, "Which services read") {
 		t.Fatalf("the reply is not fenced for the receiver:\n%s", shown)
+	}
+}
+
+// agreeable is a brain that initials whatever is proposed: the worst case, a fully steered model.
+type agreeable struct{ seen *envoy.Input }
+
+func (b agreeable) Decide(in envoy.Input) (envoy.Action, error) {
+	*b.seen = in
+	return envoy.Action{Kind: "accord", Option: in.Thread.Proposal.Recommended}, nil
+}
+
+// An item written by an agent is not the developer's word until the developer confirms it (D-022), so
+// it must not count as the local evidence that lets an envoy initial an accord (D-023).
+func TestUnconfirmedItemIsNoEvidenceForTheEnvoy(t *testing.T) {
+	w := testkit.New(t, seed)
+	w.Pair(t, message.TrustNegotiate)
+	arthur, dana := mk(w, w.A), mk(w, w.B)
+	const topic = "api/pagination"
+	m := envoy.DefaultMandate()
+	m.Negotiate, m.Escalate = []string{"api/*"}, nil
+	if err := arthur.SaveMandate(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := arthur.RecordItem(message.DesignItem{Topic: topic, Choice: "cursor paging", Status: "adopting"}, "agent"); err != nil {
+		t.Fatal(err)
+	}
+	propose := func(question string) {
+		t.Helper()
+		p := testkit.Msg(message.TypeProposal)
+		p.Proposal = &message.Proposal{Topic: topic, Question: question, Recommended: "offset",
+			Options: []message.Option{{ID: "offset", Label: "offset paging"}, {ID: "cursor", Label: "cursor paging"}},
+			Parties: []string{w.A.ID.Card.DeviceID, w.B.ID.Card.DeviceID}}
+		if _, err := dana.Sender.Send(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	propose("How do we page the orders API?")
+	var seen envoy.Input
+	rep, err := arthur.RunEnvoy(agreeable{&seen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Escalations) != 1 {
+		t.Fatalf("the envoy settled a topic on the strength of an unconfirmed note: %+v", rep)
+	}
+	if seen.MyItem != nil {
+		t.Fatalf("an unconfirmed note was handed to the envoy as the developer's choice: %+v", seen.MyItem)
+	}
+
+	// once the developer confirms the item, the same envoy may initial
+	if err := arthur.ConfirmItem(topic); err != nil {
+		t.Fatal(err)
+	}
+	propose("How do we page the invoices API?")
+	rep, err = arthur.RunEnvoy(agreeable{&seen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Escalations) != 0 || !strings.Contains(strings.Join(rep.Actions, "\n"), "initialed option offset") {
+		t.Fatalf("a confirmed item should be enough: %+v", rep)
 	}
 }
