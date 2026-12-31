@@ -102,7 +102,7 @@ The MVP was built in one evening (25 November 2026). The order is visible in the
 
 | Step | What happened | Where to look |
 |---|---|---|
-| 1. Brief | I wrote the goal and the rules that may not change: security first, the human decides, local-first, works offline, not tied to one agent. | [`AGENT_MESH_BRIEF.md`](AGENT_MESH_BRIEF.md) |
+| 1. Brief | I set the goal and the rules that may not change: security first, the human decides, local-first, works offline, not tied to one agent. AI helped me write the brief. | [`AGENT_MESH_BRIEF.md`](AGENT_MESH_BRIEF.md) |
 | 2. Research | Existing tools, transport options, build or buy. | [`RESEARCH.md`](docs/mesh/RESEARCH.md), [commit](https://github.com/Arturblum/diplomat/commit/9c485f9) |
 | 3. Threat model | Written before any code. It assumes a paired teammate's agent is hostile. | [`THREAT_MODEL.md`](docs/mesh/THREAT_MODEL.md), [commit](https://github.com/Arturblum/diplomat/commit/d8c35ae) |
 | 4. **My review** | The brief made the AI stop here and wait for me. My review changed the plan (below). | Commits [1](https://github.com/Arturblum/diplomat/commit/91cfd1a), [2](https://github.com/Arturblum/diplomat/commit/c7e234a), [3](https://github.com/Arturblum/diplomat/commit/ae4c986) |
