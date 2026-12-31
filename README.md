@@ -118,3 +118,7 @@ go test -short ./...   # skips the ~minute-long demo
 ```
 
 Contributors and agents: read [AGENTS.md](AGENTS.md). **Never commit secrets**; the hooks, the agent guard and CI all enforce it.
+
+## License
+
+[MIT](LICENSE)
