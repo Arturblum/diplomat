@@ -55,7 +55,7 @@ Format: **Context · Options · Decision · Why**. Keep each entry short.
 ## D-011 Stack: Go, single static binary (supersedes D-003)
 - **Context:** The owner asked whether a better-suited stack exists (2026-11-25) and chose to switch.
 - **Options:** Go; .NET 10 + Native AOT; Rust; TypeScript.
-- **Decision:** Go 1.27, using `filippo.io/age` v1.3.2, `crypto/ed25519`, the official `github.com/modelcontextprotocol/go-sdk` v1.8.0, and `git` via `os/exec` with fixed argument arrays.
+- **Decision:** Go (built with 1.27; minimum lowered to 1.26 on 2026-12-31, the oldest release Go still supports and the lowest the dependencies allow), using `filippo.io/age` v1.3.2, `crypto/ed25519`, the official `github.com/modelcontextprotocol/go-sdk` v1.8.0, and `git` via `os/exec` with fixed argument arrays.
 - **Why:** One static binary cross-compiled from one machine to macOS/Windows/Linux with no runtime. Fastest process startup, which matters because hooks run on every agent tool call (measured: Go ~80 ms vs .NET JIT ~166 ms per invocation on this Intel Mac). age gives an audited encryption format instead of our own composition. The closest tools in this space are Go (Repowire, Beads, Gas Town, git-bug). Cost: the owner's strongest stack is .NET, so code must stay simple and well commented.
 
 ## D-012 Crypto: age for encryption + Ed25519 envelope signature (supersedes D-006)

@@ -1,6 +1,6 @@
 module github.com/Arturblum/agent-diplomat
 
-go 1.27.1
+go 1.26.0
 
 require (
 	filippo.io/age v1.3.2
